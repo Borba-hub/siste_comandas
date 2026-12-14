@@ -1480,7 +1480,9 @@
     return {
       browser: 'Abre a janela de impressão com o ticket em formato de bobina. Escolha a impressora térmica instalada.',
       rawbt: 'Android + Bluetooth: envia o ticket direto ao app RawBT, que imprime na térmica pareada. Instale o RawBT (Play Store) e pareie a impressora nele.',
-      webhook: 'Envia o ticket (JSON) para <code>' + esc(PRINT_WEBHOOK_URL) + '</code>. Endereço em js/config.js.',
+      webhook: 'Envia o ticket (JSON) para <code>' + esc(PRINT_WEBHOOK_URL) + '</code>. Endereço em js/config.js.' +
+        (location.protocol === 'https:' && PRINT_WEBHOOK_URL.startsWith('http:')
+          ? ' <b>Atenção:</b> este site é https e o servidor é http; o navegador bloqueia esse envio. O servidor precisa ter https.' : ''),
       none: 'Não imprime: só marca os itens como enviados.',
     }[printMode()] + (state.settings.printMode ? ' <b>(escolhido neste aparelho)</b>' : ' <b>(padrão do config.js)</b>');
   }
@@ -1654,4 +1656,9 @@
   /* ================================================================= BOOT */
   applyTheme();
   render();
+
+  // Funcionamento offline (só no site publicado em https ou localhost; não roda abrindo o arquivo nem dentro de molduras)
+  if ('serviceWorker' in navigator && !inFrame && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* sem offline */ }); });
+  }
 })();

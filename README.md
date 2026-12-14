@@ -9,6 +9,23 @@ App web mobile-first para garçons. HTML, CSS e JavaScript puros: sem instalaç�
 
 Tudo fica salvo automaticamente no `localStorage` do aparelho. Se a página for atualizada ou fechada, as comandas abertas continuam lá. Cada aparelho tem seus próprios dados (não há sincronização entre celulares).
 
+## Publicar na Vercel
+
+O projeto é um site estático: não tem build nem dependências.
+
+1. Em vercel.com, escolha **Add New → Project** e importe o repositório `Borba-hub/siste_comandas` do GitHub.
+2. Em **Framework Preset**, escolha **Other**. Deixe **Build Command** e **Output Directory** vazios e o **Root Directory** como `./`.
+3. Clique em **Deploy**. Cada `git push` na branch `main` publica de novo sozinho.
+
+O que já vem configurado:
+- `vercel.json`: sem cache no `index.html` e no `sw.js` (os celulares sempre pegam a versão nova) e cabeçalhos de segurança.
+- `sw.js`: o app continua abrindo com Wi-Fi fraco ou sem internet, porque guarda uma cópia no aparelho.
+- `manifest.webmanifest` + `icons/`: no Chrome do Android, use o menu **⋮ → Instalar app** (ou "Adicionar à tela inicial") para o app abrir em tela cheia, com ícone próprio.
+
+Observações:
+- Cada celular guarda as próprias comandas (`localStorage`); a Vercel só entrega os arquivos.
+- No modo `webhook`, o servidor da impressora precisa ter **https**. O site da Vercel é https e o navegador bloqueia envios para endereços `http://`. O modo RawBT (padrão) não tem esse problema.
+
 ## Estrutura
 
 | Arquivo | Conteúdo |
