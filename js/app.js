@@ -83,6 +83,7 @@
     del: '<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/>',
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+    chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
     printer: '<path d="M6 9V2h12v7"/><rect x="2" y="9" width="20" height="9" rx="2"/><path d="M6 14h12v8H6z"/>',
   };
   const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -276,6 +277,7 @@
     if (m) return { name: m[1] === 'c' ? 'builder' : 'resumo', cid: m[2] };
     if (h === 'turno') return { name: 'historico' };
     if (h === 'login') return { name: 'login' };
+    if (h === 'gerente') return { name: 'gerente' };
     return { name: 'mesas' };
   }
   function go(hash, replace = false) {
@@ -310,6 +312,7 @@
       case 'resumo': renderResumo(state.comandas[r.cid]); break;
       case 'historico': renderHistorico(); break;
       case 'login': renderLogin(); break;
+      case 'gerente': renderGerente(); break;
       default: renderMesas();
     }
   }
@@ -349,6 +352,7 @@
     <nav class="tabbar">
       <button class="tab ${active === 'mesas' ? 'is-active' : ''}" data-action="nav" data-to="#/">${icon('grid')}<span>Mesas</span>${open ? `<b class="tab-badge">${open}</b>` : ''}</button>
       <button class="tab ${active === 'historico' ? 'is-active' : ''}" data-action="nav" data-to="#/h">${icon('clock')}<span>Turno</span></button>
+      ${isGerente() ? `<button class="tab ${active === 'gerente' ? 'is-active' : ''}" data-action="nav" data-to="#gerente">${icon('chart')}<span>Gerente</span></button>` : ''}
     </nav>`;
   }
 
@@ -1299,6 +1303,305 @@
     return out.join('\n');
   }
 
+  /* ============================================================== GERENTE
+   * Só aparece para contas com papel "gerente" (tabela perfis no Supabase).
+   * Relatórios do dia (vendas, lucro, garçons, produtos, comandas), cadastro
+   * da equipe e custo dos produtos. Dados vêm direto do banco. */
+  const isGerente = () => CLOUD && !!Cloud.user() && Cloud.user().papel === 'gerente';
+  const PAY_NAME = id => (PAYMENTS.find(p => p.id === id) || {}).name || 'Não informado';
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const ger = { tab: 'resumo', day: ymd(new Date()), vendas: null, custos: null, equipe: null, loading: false, erro: '', seq: 0 };
+  const GER_TABS = [['resumo', 'Resumo'], ['garcons', 'Garçons'], ['produtos', 'Produtos'], ['comandas', 'Comandas'], ['equipe', 'Equipe'], ['custos', 'Custos']];
+  const loginOf = email => String(email || '').endsWith('@' + (Cloud.dominio || '')) ? String(email).split('@')[0] : String(email || '');
+  const pct = (a, b) => b ? (Math.round(a / b * 1000) / 10).toString().replace('.', ',') + '%' : '—';
+
+  async function loadGerente(force) {
+    const seq = ++ger.seq;
+    ger.loading = true; ger.erro = '';
+    if (force) { ger.vendas = null; }
+    renderGerente();
+    const [y, m, d] = ger.day.split('-').map(Number);
+    const desde = new Date(y, m - 1, d), ate = new Date(y, m - 1, d + 1);
+    const [v, c, e] = await Promise.all([Cloud.vendas(desde, ate), Cloud.custos(), Cloud.listarEquipe()]);
+    if (seq !== ger.seq) return;
+    ger.loading = false;
+    ger.erro = v.erro || c.erro || e.erro || '';
+    ger.vendas = v.lista || [];
+    ger.custos = c.mapa || {};
+    ger.equipe = e.lista || [];
+    if (parseRoute().name === 'gerente') renderGerente();
+  }
+
+  // Custo de uma linha: produto + acréscimos (cadastrados como "addon:<id>")
+  function lineCost(l, C) {
+    const unit = (C[l.pid] || 0) + l.addons.reduce((s, a) => s + (C['addon:' + a.id] || 0), 0);
+    return unit * l.qty;
+  }
+  function analisar(V, C) {
+    const r = { n: V.length, sub: 0, disc: 0, fee: 0, total: 0, custo: 0, itens: 0, semCusto: new Set(),
+      pay: {}, hora: {}, garcons: {}, produtos: {} };
+    V.forEach(h => {
+      const t = h.totals || { sub: 0, disc: 0, fee: 0, total: 0 };
+      r.sub += t.sub; r.disc += t.disc; r.fee += t.fee; r.total += t.total;
+      const pk = h.payment || 'outro';
+      (r.pay[pk] = r.pay[pk] || { n: 0, v: 0 }); r.pay[pk].n++; r.pay[pk].v += t.total;
+      const hr = new Date(h.closedAt).getHours(); r.hora[hr] = (r.hora[hr] || 0) + t.total;
+      let custoCmd = 0, itensCmd = 0;
+      h.items.forEach(l => {
+        const lc = lineCost(l, C); custoCmd += lc; itensCmd += l.qty;
+        if (!C[l.pid]) r.semCusto.add(l.pid);
+        const p = r.produtos[l.pid] || (r.produtos[l.pid] = { pid: l.pid, name: l.name, cat: (PRODUCT_BY_ID[l.pid] || {}).cat, qty: 0, receita: 0, custo: 0 });
+        p.qty += l.qty; p.receita += lineTotal(l); p.custo += lc;
+      });
+      r.custo += custoCmd; r.itens += itensCmd;
+      const g = h.waiter || h.closedBy || 'Sem garçom';
+      const G = r.garcons[g] || (r.garcons[g] = { name: g, n: 0, itens: 0, sub: 0, disc: 0, fee: 0, total: 0, custo: 0, cmds: [] });
+      G.n++; G.itens += itensCmd; G.sub += t.sub; G.disc += t.disc; G.fee += t.fee; G.total += t.total; G.custo += custoCmd; G.cmds.push(h);
+    });
+    r.liquido = r.sub - r.disc;            // vendas depois dos descontos (sem a taxa de serviço)
+    r.lucro = r.liquido - r.custo;         // lucro bruto estimado
+    return r;
+  }
+
+  function renderGerente() {
+    if (!isGerente()) { go('#/', true); return; }
+    if (!ger.vendas && !ger.loading) { loadGerente(); return; }
+    const V = ger.vendas || [], C = ger.custos || {};
+    const R = analisar(V, C);
+    const [y, m, d] = ger.day.split('-').map(Number);
+    const dia = new Date(y, m - 1, d);
+    const hoje = ymd(new Date()) === ger.day;
+    const abertas = Object.values(state.comandas);
+    const abertoV = abertas.reduce((s, c) => s + totals(c).total, 0);
+    let body = '';
+
+    if (ger.loading && !ger.vendas) body = '<p class="empty">Carregando relatório…</p>';
+    else if (ger.tab === 'resumo') {
+      const horas = Object.keys(R.hora).map(Number).sort((a, b) => a - b);
+      const maxH = Math.max(1, ...horas.map(h => R.hora[h]));
+      body = `
+        <section class="kpis kpis-2">
+          <div class="kpi kpi-big"><small>Faturamento</small><strong>${money(R.total)}</strong><em>total recebido</em></div>
+          <div class="kpi kpi-big kpi-good"><small>Lucro estimado</small><strong>${money(R.lucro)}</strong><em>margem ${pct(R.lucro, R.liquido)}</em></div>
+        </section>
+        <section class="kpis">
+          <div class="kpi"><small>Comandas</small><strong>${R.n}</strong></div>
+          <div class="kpi"><small>Ticket médio</small><strong>${money(R.n ? Math.round(R.total / R.n) : 0)}</strong></div>
+          <div class="kpi"><small>Itens</small><strong>${R.itens}</strong></div>
+        </section>
+        <section class="card g-card">
+          <h2>Detalhamento</h2>
+          <div class="hl"><span>Vendas em produtos</span><span>${money(R.sub)}</span></div>
+          <div class="hl"><span>(−) Descontos</span><span>${money(-R.disc)}</span></div>
+          <div class="hl"><b>Vendas líquidas</b><b>${money(R.liquido)}</b></div>
+          <div class="hl"><span>(−) Custo dos produtos</span><span>${money(-R.custo)}</span></div>
+          <div class="hl g-strong"><b>Lucro estimado</b><b>${money(R.lucro)}</b></div>
+          <div class="hl muted"><span>Taxa de serviço (dos garçons)</span><span>${money(R.fee)}</span></div>
+          <div class="hl muted"><span>Total recebido (vendas + taxa)</span><span>${money(R.total)}</span></div>
+          ${R.semCusto.size ? `<p class="g-warn">${R.semCusto.size} produto(s) vendido(s) sem custo cadastrado: o lucro está maior do que o real. <button class="linkish" data-g="tab" data-v="custos">Cadastrar custos</button></p>` : ''}
+        </section>
+        <section class="card g-card">
+          <h2>Formas de pagamento</h2>
+          ${Object.keys(R.pay).length ? Object.entries(R.pay).sort((a, b) => b[1].v - a[1].v).map(([k, p]) => `<div class="hl"><span>${esc(PAY_NAME(k))} <small class="muted">(${p.n})</small></span><span>${money(p.v)} <small class="muted">${pct(p.v, R.total)}</small></span></div>`).join('') : '<p class="muted small">Nenhuma venda.</p>'}
+        </section>
+        ${horas.length ? `<section class="card g-card"><h2>Vendas por hora</h2>
+          <div class="g-bars">${horas.map(h => `<div class="g-bar"><span>${String(h).padStart(2, '0')}h</span><i style="width:${Math.max(2, Math.round(R.hora[h] / maxH * 100))}%"></i><b>${money(R.hora[h])}</b></div>`).join('')}</div></section>` : ''}
+        ${hoje ? `<section class="card g-card"><h2>Agora</h2>
+          <div class="hl"><span>Comandas abertas</span><span>${abertas.length}</span></div>
+          <div class="hl"><span>Valor em aberto (ainda não recebido)</span><span>${money(abertoV)}</span></div></section>` : ''}`;
+    } else if (ger.tab === 'garcons') {
+      const G = Object.values(R.garcons).sort((a, b) => b.total - a.total);
+      body = G.length ? `<section class="hist-list">${G.map(g => `
+        <details class="hist">
+          <summary><div class="hist-main"><strong>${esc(g.name)}</strong>
+            <small>${g.n} comanda(s) · ${g.itens} itens · ticket médio ${money(Math.round(g.total / g.n))}</small></div>
+            <strong class="hist-total">${money(g.total)}</strong></summary>
+          <div class="hist-body">
+            <div class="hl"><span>Vendas em produtos</span><span>${money(g.sub)}</span></div>
+            <div class="hl"><span>Descontos dados</span><span>${money(-g.disc)}</span></div>
+            <div class="hl"><span>Taxa de serviço</span><span>${money(g.fee)}</span></div>
+            <div class="hl"><span>Lucro estimado</span><span>${money(g.sub - g.disc - g.custo)}</span></div>
+            <div class="hl"><span>Participação no dia</span><span>${pct(g.total, R.total)}</span></div>
+            <h3 class="g-sub">Comandas</h3>
+            ${g.cmds.map(h => `<div class="hl"><span>${hhmm(h.closedAt)} · ${esc(shortLabel(h))} <small class="muted">${esc(PAY_NAME(h.payment))}</small></span><span>${money(h.totals.total)}</span></div>`).join('')}
+          </div>
+        </details>`).join('')}</section>` : '<p class="empty">Nenhuma venda neste dia.</p>';
+    } else if (ger.tab === 'produtos') {
+      const P = Object.values(R.produtos).sort((a, b) => b.receita - a.receita);
+      const cats = {};
+      P.forEach(p => { const k = p.cat || 'outros'; (cats[k] = cats[k] || { q: 0, v: 0 }); cats[k].q += p.qty; cats[k].v += p.receita; });
+      body = P.length ? `
+        <section class="card g-card"><h2>Por categoria</h2>
+          ${Object.entries(cats).sort((a, b) => b[1].v - a[1].v).map(([k, c]) => `<div class="hl"><span>${esc((CAT_BY_ID[k] || {}).name || k)} <small class="muted">(${c.q})</small></span><span>${money(c.v)}</span></div>`).join('')}
+        </section>
+        <section class="card g-card"><h2>Produtos vendidos</h2>
+          <div class="g-table">
+            <div class="g-tr g-th"><span>Produto</span><span>Qtd</span><span>Vendas</span><span>Lucro</span></div>
+            ${P.map(p => `<div class="g-tr"><span>${esc(p.name)}${C[p.pid] ? '' : ' <small class="g-nocost">sem custo</small>'}</span><span>${p.qty}</span><span>${money(p.receita)}</span><span>${money(p.receita - p.custo)}</span></div>`).join('')}
+          </div>
+          <p class="muted small">Vendas por produto antes dos descontos da comanda.</p>
+        </section>` : '<p class="empty">Nenhum produto vendido neste dia.</p>';
+    } else if (ger.tab === 'comandas') {
+      body = V.length ? `<section class="hist-list">${V.slice().reverse().map(h => `
+        <details class="hist">
+          <summary><div class="hist-main"><strong>${esc(shortLabel(h))}</strong>
+            <small>${hhmm(h.createdAt)} → ${hhmm(h.closedAt)} · ${esc(h.waiter || h.closedBy || '—')} · ${esc(PAY_NAME(h.payment))}</small></div>
+            <strong class="hist-total">${money(h.totals.total)}</strong></summary>
+          <div class="hist-body">
+            ${h.items.map(l => `<div class="hl"><span>${l.qty}× ${esc(l.name)}${lineDesc(l).length ? ' <em>(' + esc(lineDesc(l).join(', ')) + ')</em>' : ''}${lineNotes(l).length ? `<small>${esc(lineNotes(l).join(' · '))}</small>` : ''}</span><span>${money(lineTotal(l))}</span></div>`).join('')}
+            ${h.totals.disc ? `<div class="hl muted"><span>Desconto</span><span>${money(-h.totals.disc)}</span></div>` : ''}
+            ${h.totals.fee ? `<div class="hl muted"><span>Serviço</span><span>${money(h.totals.fee)}</span></div>` : ''}
+            <div class="hl"><b>Total</b><b>${money(h.totals.total)}</b></div>
+            ${h.people > 1 ? `<p class="muted small">Dividida por ${h.people} pessoas</p>` : ''}
+            ${h.closedBy && h.closedBy !== h.waiter ? `<p class="muted small">Fechada por ${esc(h.closedBy)}</p>` : ''}
+            ${h.finalNote ? `<p class="muted small">Obs.: ${esc(h.finalNote)}</p>` : ''}
+          </div>
+        </details>`).join('')}</section>` : '<p class="empty">Nenhuma comanda fechada neste dia.</p>';
+    } else if (ger.tab === 'equipe') {
+      const E = ger.equipe || [];
+      body = `
+        <section class="card g-card">
+          <h2>Novo garçom</h2>
+          <form id="g-new" class="g-form" autocomplete="off">
+            <label class="field-label" for="g-nome">Nome</label>
+            <input id="g-nome" class="input" maxlength="40" placeholder="Ex.: João Silva" required>
+            <label class="field-label mt" for="g-user">Usuário (para entrar no app)</label>
+            <input id="g-user" class="input" maxlength="30" placeholder="Ex.: joao" autocapitalize="off" spellcheck="false" required>
+            <label class="field-label mt" for="g-pass">Senha (mínimo 6)</label>
+            <input id="g-pass" class="input" type="text" minlength="6" placeholder="Senha inicial" autocomplete="new-password" required>
+            <p class="pin-err" id="g-err" role="alert"></p>
+            <button class="btn btn-primary btn-block" type="submit" id="g-btn">${icon('plus')} Criar conta</button>
+          </form>
+          <p class="muted small">O garçom entra digitando só o usuário (ex.: <b>joao</b>) e a senha.</p>
+        </section>
+        <section class="card g-card">
+          <h2>Equipe (${E.length})</h2>
+          ${E.map(p => `<div class="g-person">
+            <span class="avatar">${esc((p.nome || '?').slice(0, 1))}</span>
+            <div class="g-pmain"><b>${esc(p.nome)}</b><small>${esc(loginOf(p.email))}${p.papel === 'gerente' ? ' · <b class="g-badge">Gerente</b>' : ''}</small></div>
+            ${p.papel !== 'gerente' ? `<button class="btn btn-soft btn-sm" data-g="senha" data-id="${p.id}" data-nome="${esc(p.nome)}">Senha</button>
+              <button class="btn btn-danger-soft btn-sm" data-g="remover" data-id="${p.id}" data-nome="${esc(p.nome)}">Remover</button>` : ''}
+          </div>`).join('')}
+        </section>`;
+    } else if (ger.tab === 'custos') {
+      const addons = [];
+      PRODUCTS.forEach(p => (p.addons || []).forEach(a => { if (!addons.some(x => x.id === a.id)) addons.push(a); }));
+      const row = (key, name, price) => {
+        const c = C[key];
+        return `<div class="g-cost"><span><b>${esc(name)}</b><small>Venda ${money(price)}${c ? ` · lucro ${money(price - c)} (${pct(price - c, price)})` : ''}</small></span>
+          <input class="input g-cin" inputmode="decimal" data-key="${esc(key)}" data-price="${price}" placeholder="R$ 0,00" value="${c ? (c / 100).toFixed(2).replace('.', ',') : ''}"></div>`;
+      };
+      body = `
+        <p class="muted small g-pad">Informe quanto custa produzir/comprar cada item. É salvo ao sair do campo e usado no cálculo do lucro.</p>
+        ${CATEGORIES.map(cat => {
+          const ps = PRODUCTS.filter(p => p.cat === cat.id);
+          return ps.length ? `<section class="card g-card"><h2>${esc(cat.name)}</h2>${ps.map(p => row(p.id, p.name, p.price)).join('')}</section>` : '';
+        }).join('')}
+        ${addons.length ? `<section class="card g-card"><h2>Acréscimos</h2>${addons.map(a => row('addon:' + a.id, a.name, a.price)).join('')}</section>` : ''}`;
+    }
+
+    view.innerHTML = `
+      ${brandHeader()}
+      <div class="g-head">
+        <div class="g-date">
+          <button class="icon-btn" data-g="day" data-d="-1" aria-label="Dia anterior">${icon('back')}</button>
+          <label class="g-day"><input type="date" id="g-day" value="${ger.day}" max="${ymd(new Date())}"><span>${hoje ? 'Hoje' : dia.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span></label>
+          <button class="icon-btn g-next" data-g="day" data-d="1" aria-label="Próximo dia" ${hoje ? 'disabled' : ''}>${icon('back')}</button>
+          <button class="icon-btn" data-g="reload" aria-label="Atualizar">${icon('swap')}</button>
+          <button class="icon-btn" data-g="copy" aria-label="Copiar relatório">${icon('copy')}</button>
+        </div>
+        <div class="filters g-tabs">${GER_TABS.map(([k, t]) => `<button class="chip ${ger.tab === k ? 'is-on' : ''}" data-g="tab" data-v="${k}">${t}</button>`).join('')}</div>
+      </div>
+      ${ger.erro ? `<p class="g-warn g-pad">Erro ao carregar: ${esc(ger.erro)}</p>` : ''}
+      ${ger.loading && ger.vendas ? '<p class="muted small center">Atualizando…</p>' : ''}
+      <div class="g-body">${body}</div>
+      ${tabbar('gerente')}`;
+
+    const root = view;
+    const dayIn = $('#g-day');
+    if (dayIn) dayIn.addEventListener('change', () => { if (dayIn.value) { ger.day = dayIn.value; loadGerente(true); } });
+    $$('.g-cin', root).forEach(inp => inp.addEventListener('change', async () => {
+      const key = inp.dataset.key, v = parseMoney(inp.value);
+      const ok = await Cloud.salvarCusto(key, v);
+      if (ok) {
+        ger.custos[key] = v; if (!v) delete ger.custos[key]; toast('Custo salvo');
+        inp.value = v ? (v / 100).toFixed(2).replace('.', ',') : '';
+        const sm = inp.closest('.g-cost').querySelector('small'), price = +inp.dataset.price;
+        if (sm) sm.textContent = 'Venda ' + money(price) + (v ? ` · lucro ${money(price - v)} (${pct(price - v, price)})` : '');
+      }
+      else toast('Não foi possível salvar o custo');
+    }));
+    const form = $('#g-new');
+    if (form) form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const nome = $('#g-nome').value.trim(), usuario = $('#g-user').value.trim().toLowerCase(), senha = $('#g-pass').value;
+      const err = $('#g-err'), btn = $('#g-btn');
+      if (!nome || !usuario || senha.length < 6) { err.textContent = 'Preencha nome, usuário e senha (mínimo 6).'; return; }
+      btn.disabled = true; err.textContent = '';
+      const r = await Cloud.equipe('criar', { nome, usuario, senha });
+      btn.disabled = false;
+      if (r.erro) { err.textContent = r.erro; return; }
+      toast(`Conta criada: ${nome} (usuário ${r.usuario})`);
+      const e2 = await Cloud.listarEquipe(); if (e2.lista) ger.equipe = e2.lista;
+      renderGerente();
+    });
+  }
+
+  function gerenteAction(el) {
+    const a = el.dataset.g;
+    if (a === 'tab') { ger.tab = el.dataset.v; renderGerente(); window.scrollTo(0, 0); }
+    if (a === 'reload') loadGerente(true);
+    if (a === 'day') {
+      const [y, m, d] = ger.day.split('-').map(Number);
+      const nd = new Date(y, m - 1, d + +el.dataset.d);
+      if (nd > new Date()) return;
+      ger.day = ymd(nd); loadGerente(true);
+    }
+    if (a === 'copy') copyText(gerenteReport(), 'Relatório do dia copiado');
+    if (a === 'senha') {
+      openSheet({
+        title: 'Nova senha', subtitle: el.dataset.nome,
+        body: '<input id="g-np" class="input" type="text" minlength="6" placeholder="Nova senha (mínimo 6)" autocomplete="new-password"><p class="pin-err" id="g-np-err"></p>',
+        footer: '<button class="btn btn-primary btn-block" data-sheet="ok">Salvar senha</button>',
+        onMount(root) { setTimeout(() => $('#g-np', root).focus(), 150); },
+        async onClick(b, root) {
+          if (b.dataset.sheet !== 'ok') return;
+          const senha = $('#g-np', root).value;
+          if (senha.length < 6) { $('#g-np-err', root).textContent = 'Mínimo 6 caracteres'; return; }
+          b.disabled = true;
+          const r = await Cloud.equipe('senha', { id: el.dataset.id, senha });
+          b.disabled = false;
+          if (r.erro) { $('#g-np-err', root).textContent = r.erro; return; }
+          closeSheet(); toast('Senha alterada');
+        },
+      });
+    }
+    if (a === 'remover') confirmSheet(`Remover ${el.dataset.nome}?`, 'A pessoa não vai mais conseguir entrar no app. As vendas dela continuam nos relatórios.', 'Remover', async () => {
+      const r = await Cloud.equipe('remover', { id: el.dataset.id });
+      if (r.erro) { toast(r.erro); return; }
+      ger.equipe = (ger.equipe || []).filter(p => p.id !== el.dataset.id);
+      renderGerente(); toast('Conta removida');
+    });
+  }
+
+  function gerenteReport() {
+    const R = analisar(ger.vendas || [], ger.custos || {});
+    const [y, m, d] = ger.day.split('-').map(Number);
+    const out = ['MARCOS LANCHES — Relatório do dia ' + new Date(y, m - 1, d).toLocaleDateString('pt-BR'), '',
+      `Comandas fechadas: ${R.n}   Itens: ${R.itens}`,
+      `Vendas em produtos: ${money(R.sub)}`, `Descontos: ${money(-R.disc)}`, `Vendas líquidas: ${money(R.liquido)}`,
+      `Custo dos produtos: ${money(-R.custo)}`, `LUCRO ESTIMADO: ${money(R.lucro)} (${pct(R.lucro, R.liquido)})`,
+      `Taxa de serviço: ${money(R.fee)}`, `FATURAMENTO (total recebido): ${money(R.total)}`,
+      `Ticket médio: ${money(R.n ? Math.round(R.total / R.n) : 0)}`, '', 'Pagamentos:'];
+    Object.entries(R.pay).forEach(([k, p]) => out.push(`  ${PAY_NAME(k)}: ${money(p.v)} (${p.n})`));
+    out.push('', 'Garçons:');
+    Object.values(R.garcons).sort((a, b) => b.total - a.total).forEach(g => out.push(`  ${g.name}: ${money(g.total)} · ${g.n} comandas · ${g.itens} itens · taxa ${money(g.fee)}`));
+    out.push('', 'Produtos:');
+    Object.values(R.produtos).sort((a, b) => b.receita - a.receita).forEach(p => out.push(`  ${p.qty}x ${p.name}: ${money(p.receita)}`));
+    if (R.semCusto.size) out.push('', `Atenção: ${R.semCusto.size} produto(s) sem custo cadastrado.`);
+    return out.join('\n');
+  }
+
   /* ================================================================ LOGIN */
   function renderLogin() {
     if (CLOUD) { renderCloudLogin(); return; }
@@ -1364,13 +1667,13 @@
         </div>
         <form id="cloud-login" class="login-form" novalidate>
           <h2 class="login-q">Entrar na sua conta</h2>
-          <label class="field-label" for="lg-email">E-mail</label>
-          <input id="lg-email" class="input" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+          <label class="field-label" for="lg-email">Usuário ou e-mail</label>
+          <input id="lg-email" class="input" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>
           <label class="field-label mt" for="lg-pass">Senha</label>
           <input id="lg-pass" class="input" type="password" autocomplete="current-password" required>
           <p class="pin-err" id="lg-err" role="alert"></p>
           <button class="btn btn-primary btn-block btn-xl" type="submit" id="lg-btn">Entrar</button>
-          <p class="muted small center mt">As contas da equipe são criadas pelo gerente no painel do Supabase (Authentication → Users).</p>
+          <p class="muted small center mt">Não tem conta? Peça ao gerente para criar o seu acesso.</p>
         </form>
       </div>`;
     const form = $('#cloud-login');
@@ -1379,7 +1682,7 @@
     (email.value ? pass : email).focus();
     form.addEventListener('submit', async e => {
       e.preventDefault();
-      if (!email.value.trim() || !pass.value) { err.textContent = 'Preencha e-mail e senha'; return; }
+      if (!email.value.trim() || !pass.value) { err.textContent = 'Preencha usuário e senha'; return; }
       btn.disabled = true; btn.textContent = 'Entrando…'; err.textContent = '';
       const { error } = await Cloud.signIn(email.value, pass.value);
       if (error) {
@@ -1479,7 +1782,7 @@
         <div class="opt">
           <div class="opt-title">Dados</div>
           <p class="muted small">${CLOUD ? 'Tudo é salvo automaticamente na nuvem e neste aparelho.' : 'Tudo é salvo automaticamente neste aparelho.'}</p>
-          <button class="btn btn-danger-soft btn-block" data-sheet="wipe">${icon('trash')} Apagar comandas e histórico</button>
+          ${CLOUD && !isGerente() ? '<p class="muted small">Só o gerente pode apagar as comandas.</p>' : `<button class="btn btn-danger-soft btn-block" data-sheet="wipe">${icon('trash')} Apagar comandas e histórico</button>`}
         </div>`,
       onMount(root) {
         const w = $('#set-waiter', root);
@@ -1526,7 +1829,7 @@
         }
         if (a === 'switch-op') { closeSheet(); switchOperator(); }
         if (a === 'my-name') { closeSheet(true); openMyNameSheet(); }
-        if (a === 'wipe') confirmSheet('Apagar tudo?', CLOUD ? 'Todas as comandas abertas e o histórico do turno serão apagados em TODOS os aparelhos. Não dá para desfazer.' : 'Todas as comandas abertas e o histórico do turno serão apagados deste aparelho. Não dá para desfazer.', 'Apagar tudo', () => {
+        if (a === 'wipe') confirmSheet('Apagar tudo?', CLOUD ? 'Todas as comandas abertas serão apagadas em TODOS os aparelhos e um novo turno começa. As vendas já fechadas continuam nos relatórios do gerente. Não dá para desfazer.' : 'Todas as comandas abertas e o histórico do turno serão apagados deste aparelho. Não dá para desfazer.', 'Apagar tudo', () => {
           const keep = state.settings;
           state = defaultState(); state.settings = keep;
           save(); go('#/', true); render(); toast('Dados apagados');
@@ -1650,6 +1953,8 @@
 
   /* ======================================================= CLICK ACTIONS */
   document.addEventListener('click', e => {
+    const gEl = e.target.closest('[data-g]');
+    if (gEl && !gEl.disabled && !gEl.closest('.sheet-wrap')) { gerenteAction(gEl); return; }
     const el = e.target.closest('[data-action]');
     if (!el || el.disabled || el.closest('.sheet-wrap')) return;
     const a = el.dataset.action;
@@ -1722,7 +2027,7 @@
       // histórico
       case 'reopen': reopenFromHistory(el.dataset.hid); break;
       case 'copy-report': copyText(shiftReport(), 'Relatório copiado'); break;
-      case 'end-shift': confirmSheet('Encerrar turno?', `O histórico de ${state.history.length} comanda(s) fechada(s) será zerado e um novo turno começa agora. Copie o relatório antes, se precisar. Comandas abertas continuam abertas.`, 'Encerrar turno', () => {
+      case 'end-shift': confirmSheet('Encerrar turno?', CLOUD ? `A lista de ${state.history.length} comanda(s) fechada(s) será zerada em todos os aparelhos e um novo turno começa agora. As vendas continuam guardadas nos relatórios do gerente. Comandas abertas continuam abertas.` : `O histórico de ${state.history.length} comanda(s) fechada(s) será zerado e um novo turno começa agora. Copie o relatório antes, se precisar. Comandas abertas continuam abertas.`, 'Encerrar turno', () => {
         state.history = []; state.shiftStartedAt = now(); save(); render(); toast('Novo turno iniciado');
       }); break;
 
@@ -1763,6 +2068,8 @@
     if (d.avulsaSeq) state.avulsaSeq = d.avulsaSeq;
     if (d.ticketSeq) state.ticketSeq = d.ticketSeq;
     if (d.shiftStartedAt) state.shiftStartedAt = d.shiftStartedAt;
+    // Turno novo: o que é de turnos anteriores sai da tela (continua nos relatórios do gerente)
+    state.history = state.history.filter(h => (h.closedAt || 0) >= (state.shiftStartedAt || 0));
   }
   function persistLocal() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignora */ }

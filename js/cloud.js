@@ -23,6 +23,7 @@ window.Cloud = (function () {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'marcosLanches.auth' },
   });
 
+  const DOMINIO_GARCOM = 'marcoslanches.app'; // igual ao da função "equipe"
   let app = null;            // ganchos do app.js
   let user = null;           // { id, email, name }
   let channel = null;
@@ -76,21 +77,27 @@ window.Cloud = (function () {
   async function loadProfile(u) {
     const meta = u.user_metadata || {};
     let name = meta.nome || meta.name || '';
+    let papel = 'garcom';
     try {
-      const { data } = await sb.from('perfis').select('nome').eq('id', u.id).maybeSingle();
+      const { data } = await sb.from('perfis').select('nome, papel').eq('id', u.id).maybeSingle();
       if (data && data.nome) name = data.nome;
+      if (data && data.papel) papel = data.papel;
     } catch (e) { /* usa o metadata */ }
-    return { id: u.id, email: u.email || '', name: name || (u.email || '').split('@')[0] || 'Garçom' };
+    return { id: u.id, email: u.email || '', papel, name: name || (u.email || '').split('@')[0] || 'Garçom' };
   }
 
   /* -------------------------------------------------------- baixar estado */
   async function pull() {
     setStatus('syncing');
-    const [loja, com, his] = await Promise.all([
+    const [loja, com] = await Promise.all([
       sb.from('loja').select('dados').eq('id', 1).maybeSingle(),
       sb.from('comandas').select('id, dados'),
-      sb.from('historico').select('id, dados').order('fechado_em', { ascending: false }),
     ]);
+    if (loja.error) throw loja.error;
+    // O histórico fica guardado para sempre (relatórios); aqui só o do turno atual
+    const turno = (loja.data && loja.data.dados.shiftStartedAt) || app.getState().shiftStartedAt;
+    const his = await sb.from('historico').select('id, dados').gte('fechado_em', new Date(turno).toISOString())
+      .order('fechado_em', { ascending: false });
     const err = loja.error || com.error || his.error;
     if (err) throw err;
 
@@ -157,7 +164,15 @@ window.Cloud = (function () {
       const j = stable(h);
       if (synced.historico.get(h.hid) !== j) { upH.push({ id: h.hid, dados: h, fechado_em: new Date(h.closedAt || Date.now()).toISOString() }); newH.set(h.hid, j); }
     });
-    synced.historico.forEach((_, id) => { if (!seenH.has(id)) delH.push(id); });
+    // Some do aparelho: se é do turno atual foi reaberta (apaga no banco);
+    // se é de turno anterior, só saiu da tela e continua guardada para os relatórios
+    const oldH = [];
+    synced.historico.forEach((j, id) => {
+      if (seenH.has(id)) return;
+      let at = 0; try { at = JSON.parse(j).closedAt || 0; } catch (e) { /* ignora */ }
+      if (at >= (s.shiftStartedAt || 0)) delH.push(id); else oldH.push(id);
+    });
+    if (oldH.length) { oldH.forEach(id => synced.historico.delete(id)); saveSynced(); }
 
     const loja = lojaOf(s), lojaJ = stable(loja);
     const lojaChanged = synced.loja !== lojaJ;
@@ -227,6 +242,7 @@ window.Cloud = (function () {
       return;
     }
     const r = p.new; const j = stable(r.dados);
+    if ((r.dados.closedAt || 0) < (s.shiftStartedAt || 0)) return; // turno anterior
     synced.historico.set(r.id, j); saveSynced();
     const i = s.history.findIndex(h => h.hid === r.id);
     if (i >= 0) { if (stable(s.history[i]) === j) return; s.history[i] = r.dados; }
@@ -286,9 +302,12 @@ window.Cloud = (function () {
   }
 
   async function signIn(email, password) {
-    const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+    // Garçons entram só com o usuário (ex.: "joao"), que vira joao@marcoslanches.app
+    let login = email.trim().toLowerCase();
+    if (login && !login.includes('@')) login += '@' + DOMINIO_GARCOM;
+    const { error } = await sb.auth.signInWithPassword({ email: login, password });
     if (error) {
-      const msg = /invalid login/i.test(error.message) ? 'E-mail ou senha incorretos'
+      const msg = /invalid login/i.test(error.message) ? 'Usuário ou senha incorretos'
         : /email not confirmed/i.test(error.message) ? 'E-mail ainda não confirmado'
         : /fetch|network/i.test(error.message) ? 'Sem conexão com o servidor'
         : error.message;
@@ -308,8 +327,48 @@ window.Cloud = (function () {
     return !error;
   }
 
+  /* -------------------------------------------------------------- gerente */
+  // Contas de garçom: passa pela função "equipe" no servidor, que confere se é o gerente
+  async function equipe(acao, dados) {
+    const { data, error } = await sb.functions.invoke('equipe', { body: { acao, ...dados } });
+    if (error) {
+      let msg = 'Não foi possível concluir (sem conexão?)';
+      try { const b = await error.context.json(); if (b && b.erro) msg = b.erro; } catch (e) { /* ignora */ }
+      return { erro: msg };
+    }
+    return data || {};
+  }
+  async function listarEquipe() {
+    const { data, error } = await sb.from('perfis').select('id, nome, email, papel, criado_em').order('nome');
+    return error ? { erro: error.message } : { lista: data };
+  }
+  // Comandas fechadas entre duas datas (para os relatórios)
+  async function vendas(desde, ate) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('historico').select('id, dados, fechado_em')
+        .gte('fechado_em', desde.toISOString()).lt('fechado_em', ate.toISOString())
+        .order('fechado_em', { ascending: true }).range(from, from + 999);
+      if (error) return { erro: error.message };
+      out.push(...data.map(r => r.dados));
+      if (data.length < 1000) break;
+    }
+    return { lista: out };
+  }
+  async function custos() {
+    const { data, error } = await sb.from('custos').select('produto_id, custo');
+    if (error) return { erro: error.message };
+    return { mapa: Object.fromEntries(data.map(r => [r.produto_id, r.custo])) };
+  }
+  async function salvarCusto(pid, centavos) {
+    const { error } = await sb.from('custos').upsert({ produto_id: pid, custo: centavos, atualizado_em: new Date().toISOString() });
+    return !error;
+  }
+
   return {
     enabled: true,
+    equipe, listarEquipe, vendas, custos, salvarCusto,
+    dominio: DOMINIO_GARCOM,
     client: sb,
     init, signIn, signOut, setName,
     push: () => schedulePush(),

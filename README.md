@@ -27,11 +27,16 @@ Com elas configuradas:
 - **Comandas, histórico do turno, nomes das mesas e contadores** ficam no banco e aparecem na hora em todos os celulares (Realtime). Cada aparelho também guarda uma cópia: sem internet o app continua funcionando e envia tudo quando a conexão voltar. A bolinha no botão do garçom mostra o estado: verde = sincronizado, amarela = enviando, vermelha = sem conexão.
 - Tema, impressora e largura da bobina continuam sendo **por aparelho**.
 
-**Cadastrar a equipe:** no painel do Supabase, **Authentication → Users → Add user → Create new user**, com e-mail e senha e marcando *Auto Confirm User*. O nome exibido é a parte do e-mail antes do @ até a pessoa mudar no app (ou preencha `nome` em *User Metadata*).
+**Área do gerente:** contas com papel `gerente` (tabela `perfis`) veem a aba **Gerente**, com:
+- **Relatórios do dia** (escolha a data): faturamento, descontos, taxa de serviço, custo, lucro estimado e margem, ticket médio, pagamentos, vendas por hora; vendas por **garçom**, por **produto/categoria** e todas as **comandas** detalhadas. Botão para copiar o relatório.
+- **Equipe:** criar conta de garçom (nome, usuário e senha), trocar senha e remover. O garçom entra só com o usuário (ex.: `joao`), que vira `joao@marcoslanches.app`. A criação passa pela Edge Function `equipe` (`supabase/functions/equipe`), que confere no servidor se quem pediu é gerente.
+- **Custos:** custo de cada produto e acréscimo, usado no cálculo do lucro.
+
+As vendas fechadas ficam guardadas para sempre na tabela `historico`; "Encerrar turno" só limpa a lista da tela dos garçons. Para tornar alguém gerente: no Supabase, **Table Editor → perfis**, mude `papel` para `gerente`.
 
 **Segurança recomendada:** em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up**. Assim só quem você cadastrar consegue entrar. As tabelas só podem ser lidas por usuários logados (RLS).
 
-Tabelas: `perfis` (nome de cada usuário), `loja` (dados compartilhados), `comandas` (abertas), `historico` (fechadas no turno).
+Tabelas: `perfis` (nome e papel de cada usuário), `custos` (custo dos produtos), `loja` (dados compartilhados), `comandas` (abertas), `historico` (fechadas no turno).
 
 ## Publicar na Vercel
 
