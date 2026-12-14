@@ -1,0 +1,81 @@
+# MARCOS LANCHES — Sistema de Comandas
+
+App web mobile-first para garçons. HTML, CSS e JavaScript puros: sem instalação, sem build, sem internet.
+
+## Como rodar
+
+- **No computador:** dê dois cliques em `index.html`.
+- **No celular, pela rede da loja:** sirva a pasta com qualquer servidor estático (ex.: `npx serve .`) e abra o endereço no celular. Depois use "Adicionar à tela inicial" para abrir como app.
+
+Tudo fica salvo automaticamente no `localStorage` do aparelho. Se a página for atualizada ou fechada, as comandas abertas continuam lá. Cada aparelho tem seus próprios dados (não há sincronização entre celulares).
+
+## Estrutura
+
+| Arquivo | Conteúdo |
+|---|---|
+| `js/config.js` | **Configuração central**: `LOGIN_ENABLED`, garçons e PINs, número de mesas, % da taxa de serviço |
+| `js/menu.js` | Cardápio completo (preços em centavos), categorias, acréscimos e observações rápidas |
+| `js/app.js` | Telas e regras: mesas, montagem da comanda, resumo/fechamento, turno, login, ajustes |
+| `css/styles.css` | Visual (tema claro/escuro, paleta vinho + mostarda) |
+
+## Tela de login
+
+Ela vem **desativada** (`const LOGIN_ENABLED = false;` em `js/config.js`), e o app abre direto na operação.
+
+- **Ativar de vez:** troque para `true` e recarregue a página.
+- **Só testar:** Ajustes (engrenagem) → "Simular tela de login". Para ver o bloqueio real só neste aparelho, ligue "Exigir login neste aparelho (teste)".
+- PINs de exemplo: Marcos 1234, Ana 1111, João 2222, Carla 3333, Pedro 4444, Caixa 0000.
+
+É um login de operação, que identifica quem lançou cada comanda. Não é uma proteção de segurança.
+
+## Nomes das mesas
+
+- **Nome da comanda** (cliente, grupo, "Aniversário"): toque no título da mesa (ícone de lápis) ou em "Nomear" no resumo. Ele some quando a comanda é fechada.
+- **Nome fixo da mesa** ("Varanda", "Calçada"): fica no mesmo lugar, ou em Ajustes → "Nomes das mesas" para nomear todas de uma vez. Continua depois de fechar.
+
+Os dois aparecem no card da mesa, no resumo e no ticket da cozinha.
+
+## Enviar para a cozinha / impressora
+
+- O botão amarelo **Enviar** (na montagem e no resumo) manda para a cozinha **só os itens novos**. Item retirado depois de enviado sai num bloco **CANCELAR** no próximo ticket.
+- Cada item mostra se é "novo" ou "enviado". O card da mesa avisa "N p/ enviar". Ao fechar uma comanda com itens não enviados, o app pede confirmação.
+- No resumo, "Envios à cozinha" lista os pedidos (#1, #2…) com o botão **Reimprimir**.
+- O ticket separa **COZINHA** (lanches, pastéis, batatas, petiscos, artesanais) de **BAR / BEBIDAS**. A estação de cada categoria está em `js/menu.js` (`station`).
+
+Como o ticket chega na impressora (`PRINT_MODE` em `js/config.js`, ou Ajustes → "Impressora da cozinha" para testar em um aparelho):
+
+| Modo | Uso |
+|---|---|
+| `rawbt` (padrão) | Android + impressora térmica **Bluetooth**, via app RawBT. O ticket vai em ESC/POS (negrito, letra grande, faixa invertida no CANCELAR, corte), sem janela. |
+| `browser` | Janela de impressão do navegador com o ticket em formato de bobina 58/80mm. Serve para qualquer impressora instalada. No PC do caixa, o Chrome aberto com `--kiosk-printing` imprime direto, sem janela. |
+| `webhook` | `POST` JSON `{ ticket, text, escposBase64, copies, paperMm }` para `PRINT_WEBHOOK_URL` (ex.: um servidor no PC do caixa que repassa os bytes ESC/POS à impressora de rede). Só marca como enviado se responder 2xx. |
+| `none` | Não imprime, só marca como enviado. |
+
+### Configurar a impressora Bluetooth no Android (uma vez por celular)
+
+1. Ligue a impressora e pareie-a em **Configurações → Bluetooth** do Android. O PIN costuma ser `0000` ou `1234`.
+2. Instale o **RawBT** (Play Store, gratuito). Abra-o, vá em **Configurações → Conexão → Bluetooth** e escolha a impressora.
+3. No RawBT, confira se a **largura do papel** bate com a bobina e faça a impressão de teste dele.
+4. No sistema de comandas: **Ajustes → Impressora da cozinha** deve estar em **RawBT**. Ajuste a **Largura da bobina** (58 ou 80mm) e toque em **Imprimir ticket de teste**.
+5. Se o Chrome perguntar se pode abrir o RawBT, confirme.
+
+O ticket sai sem acentos ("Maracujá" vira "MARACUJA") porque a maioria das térmicas Bluetooth não imprime acentos corretamente. Se o RawBT não estiver instalado, o Android abre a página dele na Play Store.
+
+Para outro tipo de impressora, a integração inteira passa pela função `deliverTicket()` em `js/app.js`. Em Ajustes há o botão **Imprimir ticket de teste**.
+
+## Fluxo
+
+1. **Mesas:** toque numa mesa livre para abrir a comanda. As ocupadas mostram total, nº de itens e tempo desde o último pedido. As que "pediram a conta" ficam em amarelo. "Nova avulsa" serve para balcão, viagem ou delivery.
+2. **Montagem:** use a busca (aceita `xbacon`, `coca`, sem acento) ou as categorias.
+   - `+` adiciona na hora.
+   - Os botões "+ Ao leite" e "+ Cheddar e Bacon" lançam o item já com o acréscimo.
+   - Tocar no nome abre as observações rápidas (chips), o campo livre e a quantidade.
+   - O Pastel Frango Cheddar exige escolher Catupiry ou Cheddar.
+   - Toda adição pode ser desfeita pelo aviso na parte de baixo da tela.
+3. **Resumo:**
+   - Edite a quantidade de cada item ou toque nele para mudar as observações.
+   - Ajuste desconto (R$ ou %), taxa de serviço de 10% e divisão por pessoas.
+   - Escolha a forma de pagamento; em dinheiro, o troco é calculado.
+   - Também dá para trocar de mesa, copiar o resumo ou marcar "Pediu a conta".
+   - Para fechar, toque em "Fechar comanda". Dá para desfazer pelo aviso logo depois.
+4. **Turno:** mostra faturamento, ticket médio, totais por forma de pagamento e as comandas fechadas (cada uma pode ser reaberta). Também copia o relatório do turno e tem "Encerrar turno".

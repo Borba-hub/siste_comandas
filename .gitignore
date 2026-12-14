@@ -1,0 +1,13 @@
+# Sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Configurações locais do Claude Code
+.claude/
+
+# Node (caso use um servidor local com npm no futuro)
+node_modules/
+npm-debug.log*
