@@ -1,0 +1,14 @@
+{
+  "name": "marcos-lanches-comandas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistema de comandas MARCOS LANCHES",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "node scripts/build.js && node scripts/serve.js"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}

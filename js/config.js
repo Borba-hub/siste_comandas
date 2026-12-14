@@ -17,16 +17,10 @@
  */
 const LOGIN_ENABLED = false;
 
-/* Garçons cadastrados para a tela de login (PIN de 4 dígitos).
- * Edite nomes e PINs à vontade. */
-const WAITERS = [
-  { id: 'marcos', name: 'Marcos', pin: '1234' },
-  { id: 'ana',    name: 'Ana',    pin: '1111' },
-  { id: 'joao',   name: 'João',   pin: '2222' },
-  { id: 'carla',  name: 'Carla',  pin: '3333' },
-  { id: 'pedro',  name: 'Pedro',  pin: '4444' },
-  { id: 'caixa',  name: 'Caixa',  pin: '0000' },
-];
+/* Garçons do login por PIN — usado SÓ quando o Supabase não está configurado.
+ * Com o Supabase, a equipe é cadastrada no painel (Authentication → Users).
+ * Formato: { id: 'ana', name: 'Ana', pin: '1234' } */
+const WAITERS = [];
 
 /* Quantidade inicial de mesas no salão (pode ser alterada em Ajustes). */
 const TABLE_COUNT_DEFAULT = 20;

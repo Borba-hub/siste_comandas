@@ -1,47 +1,71 @@
 # MARCOS LANCHES — Sistema de Comandas
 
-App web mobile-first para garçons. HTML, CSS e JavaScript puros: sem instalação, sem build, sem internet.
+App web mobile-first para garçons. HTML, CSS e JavaScript puros, com login e dados na nuvem pelo **Supabase**.
 
 ## Como rodar
 
-- **No computador:** dê dois cliques em `index.html`.
-- **No celular, pela rede da loja:** sirva a pasta com qualquer servidor estático (ex.: `npx serve .`) e abra o endereço no celular. Depois use "Adicionar à tela inicial" para abrir como app.
+```
+npm install
+npm run dev
+```
 
-Tudo fica salvo automaticamente no `localStorage` do aparelho. Se a página for atualizada ou fechada, as comandas abertas continuam lá. Cada aparelho tem seus próprios dados (não há sincronização entre celulares).
+Abre em http://localhost:5173. O `npm run build` lê o `.env`, gera `js/env.js` e copia a biblioteca do Supabase para `js/vendor/`, montando o site em `dist/`.
+
+Sem o `.env` (ou abrindo o `index.html` direto), o app roda **só no aparelho**, como antes: sem login real e sem sincronização.
+
+## Supabase (login e sincronização)
+
+Variáveis no `.env` (modelo em `.env.example`; o `.env` não vai para o GitHub):
+
+```
+NEXT_PUBLIC_SUPABASE_URL=https://SEU-PROJETO.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Com elas configuradas:
+- **Login obrigatório** com e-mail e senha (Supabase Auth). O nome do garçom aparece nas comandas e pode ser trocado em Ajustes → "Alterar meu nome".
+- **Comandas, histórico do turno, nomes das mesas e contadores** ficam no banco e aparecem na hora em todos os celulares (Realtime). Cada aparelho também guarda uma cópia: sem internet o app continua funcionando e envia tudo quando a conexão voltar. A bolinha no botão do garçom mostra o estado: verde = sincronizado, amarela = enviando, vermelha = sem conexão.
+- Tema, impressora e largura da bobina continuam sendo **por aparelho**.
+
+**Cadastrar a equipe:** no painel do Supabase, **Authentication → Users → Add user → Create new user**, com e-mail e senha e marcando *Auto Confirm User*. O nome exibido é a parte do e-mail antes do @ até a pessoa mudar no app (ou preencha `nome` em *User Metadata*).
+
+**Segurança recomendada:** em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up**. Assim só quem você cadastrar consegue entrar. As tabelas só podem ser lidas por usuários logados (RLS).
+
+Tabelas: `perfis` (nome de cada usuário), `loja` (dados compartilhados), `comandas` (abertas), `historico` (fechadas no turno).
 
 ## Publicar na Vercel
 
-O projeto é um site estático: não tem build nem dependências.
-
-1. Em vercel.com, escolha **Add New → Project** e importe o repositório `Borba-hub/siste_comandas` do GitHub.
-2. Em **Framework Preset**, escolha **Other**. Deixe **Build Command** e **Output Directory** vazios e o **Root Directory** como `./`.
-3. Clique em **Deploy**. Cada `git push` na branch `main` publica de novo sozinho.
+1. Em vercel.com, importe o repositório `Borba-hub/siste_comandas` (**Framework Preset: Other**). Build e pasta de saída já estão no `vercel.json` (`npm run build` → `dist`).
+2. Em **Settings → Environment Variables**, cadastre `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com os mesmos valores do `.env`.
+3. **Deploy** (ou **Redeploy**, se já publicou antes). Cada `git push` na `main` publica de novo.
 
 O que já vem configurado:
-- `vercel.json`: sem cache no `index.html` e no `sw.js` (os celulares sempre pegam a versão nova) e cabeçalhos de segurança.
-- `sw.js`: o app continua abrindo com Wi-Fi fraco ou sem internet, porque guarda uma cópia no aparelho.
-- `manifest.webmanifest` + `icons/`: no Chrome do Android, use o menu **⋮ → Instalar app** (ou "Adicionar à tela inicial") para o app abrir em tela cheia, com ícone próprio.
+- `vercel.json`: build, sem cache no `index.html` e no `sw.js` (os celulares sempre pegam a versão nova) e cabeçalhos de segurança.
+- `sw.js`: o app continua abrindo com Wi-Fi fraco ou sem internet.
+- `manifest.webmanifest` + `icons/`: no Chrome do Android, **⋮ → Instalar app** abre em tela cheia, com ícone próprio.
 
-Observações:
-- Cada celular guarda as próprias comandas (`localStorage`); a Vercel só entrega os arquivos.
-- No modo `webhook`, o servidor da impressora precisa ter **https**. O site da Vercel é https e o navegador bloqueia envios para endereços `http://`. O modo RawBT (padrão) não tem esse problema.
+Observação: no modo `webhook`, o servidor da impressora precisa ter **https** (o site da Vercel é https e o navegador bloqueia envios para `http://`). O modo RawBT (padrão) não tem esse problema.
 
 ## Estrutura
 
 | Arquivo | Conteúdo |
 |---|---|
-| `js/config.js` | **Configuração central**: `LOGIN_ENABLED`, garçons e PINs, número de mesas, % da taxa de serviço |
+| `js/config.js` | **Configuração central**: `LOGIN_ENABLED`, garçons e PINs (só sem Supabase), número de mesas, % da taxa de serviço |
 | `js/menu.js` | Cardápio completo (preços em centavos), categorias, acréscimos e observações rápidas |
+| `js/cloud.js` | Supabase: login, envio das alterações e recebimento em tempo real |
+| `scripts/build.js` | Gera `js/env.js` a partir do `.env` e monta `dist/` |
 | `js/app.js` | Telas e regras: mesas, montagem da comanda, resumo/fechamento, turno, login, ajustes |
 | `css/styles.css` | Visual (tema claro/escuro, paleta vinho + mostarda) |
 
 ## Tela de login
 
-Ela vem **desativada** (`const LOGIN_ENABLED = false;` em `js/config.js`), e o app abre direto na operação.
+Com o Supabase configurado, o login é o de e-mail e senha (veja acima) e o que segue abaixo não se aplica.
+
+Sem Supabase, ela vem **desativada** (`const LOGIN_ENABLED = false;` em `js/config.js`), e o app abre direto na operação.
 
 - **Ativar de vez:** troque para `true` e recarregue a página.
 - **Só testar:** Ajustes (engrenagem) → "Simular tela de login". Para ver o bloqueio real só neste aparelho, ligue "Exigir login neste aparelho (teste)".
-- PINs de exemplo: Marcos 1234, Ana 1111, João 2222, Carla 3333, Pedro 4444, Caixa 0000.
+- Os garçons e PINs desse modo são cadastrados em `WAITERS` (`js/config.js`), que vem vazio.
 
 É um login de operação, que identifica quem lançou cada comanda. Não é uma proteção de segurança.
 

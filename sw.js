@@ -5,12 +5,15 @@
  * (Vercel) e, se a rede falhar, usa a cópia guardada no aparelho.
  * Ao publicar mudanças não é preciso mexer aqui.
  * ===================================================================== */
-const CACHE = 'comandas-v1';
+const CACHE = 'comandas-v2';
 const SHELL = [
   '/',
   '/css/styles.css',
   '/js/config.js',
   '/js/menu.js',
+  '/js/env.js',
+  '/js/vendor/supabase.js',
+  '/js/cloud.js',
   '/js/app.js',
   '/manifest.webmanifest',
   '/icon.svg',
@@ -37,7 +40,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return; // impressora/webhook passam direto
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return; // impressora, webhook e Supabase passam direto
 
   event.respondWith(
     fetch(req)

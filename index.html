@@ -22,9 +22,13 @@
 
   <noscript>Ative o JavaScript para usar o sistema de comandas.</noscript>
 
-  <!-- Ordem importa: config → cardápio → app -->
+  <!-- Ordem importa: config → cardápio → nuvem → app.
+       env.js e vendor/ são gerados por "npm run build" (sem eles o app roda só no aparelho) -->
   <script src="js/config.js"></script>
   <script src="js/menu.js"></script>
+  <script src="js/env.js"></script>
+  <script src="js/vendor/supabase.js"></script>
+  <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,12 +1,14 @@
 /* =====================================================================
  * MARCOS LANCHES — SISTEMA DE COMANDAS
- * Vanilla JS, sem dependências. Dados salvos automaticamente no
- * localStorage do aparelho a cada alteração.
+ * Vanilla JS. Dados salvos no localStorage do aparelho a cada alteração e,
+ * com o Supabase configurado (js/cloud.js), sincronizados entre aparelhos.
  * ===================================================================== */
 'use strict';
 
 (function () {
   const STORAGE_KEY = 'marcosLanches.comandas.v1';
+  const Cloud = window.Cloud || { enabled: false };
+  const CLOUD = !!Cloud.enabled; // login de verdade + dados na nuvem
   const PAYMENTS = [
     { id: 'pix', name: 'Pix' },
     { id: 'dinheiro', name: 'Dinheiro' },
@@ -113,12 +115,13 @@
   function save() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { if (!save.warned) { save.warned = true; toast('Não foi possível salvar neste aparelho: os dados somem ao fechar a página.'); } }
+    if (CLOUD) Cloud.push();
   }
   // Sincroniza se o app estiver aberto em outra aba do mesmo aparelho
   window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { state = load(); render(); } });
 
-  const loginActive = () => LOGIN_ENABLED || state.settings.loginRequired;
-  const currentWaiter = () => WAITERS.find(w => w.id === state.session.operatorId) || null;
+  const loginActive = () => CLOUD || LOGIN_ENABLED || state.settings.loginRequired;
+  const currentWaiter = () => CLOUD ? Cloud.user() : (WAITERS.find(w => w.id === state.session.operatorId) || null);
   function operatorName() {
     if (loginActive()) { const w = currentWaiter(); return w ? w.name : ''; }
     return state.settings.waiterName || '';
@@ -137,8 +140,11 @@
   // Nome secundário que aparece no card da mesa
   const cardName = c => [c.kind === 'mesa' ? tableName(c.number) : '', c.name].filter(Boolean).join(' · ');
 
+  // Com vários aparelhos, o id da avulsa ganha um sufixo para dois garçons não abrirem a mesma
+  const avulsaId = n => 'A' + n + (CLOUD ? uid().slice(-3) : '');
+
   function createComanda(kind, number, name = '') {
-    const id = kind === 'mesa' ? 'M' + number : 'A' + number;
+    const id = kind === 'mesa' ? 'M' + number : avulsaId(number);
     const c = {
       id, kind, number, name, items: [], status: 'open',
       createdAt: now(), lastOrderAt: null, waiter: operatorName(),
@@ -331,7 +337,7 @@
         <div class="brand-text"><strong>MARCOS LANCHES</strong><small>Comandas</small></div>
       </div>
       <div class="topbar-actions">
-        ${op || loginActive() ? `<button class="op-chip" data-action="${loginActive() ? 'switch-operator' : 'open-settings'}" title="${loginActive() ? 'Trocar operador' : 'Ajustes'}">${icon('user')}<span>${esc(op || 'Entrar')}</span></button>` : ''}
+        ${op || loginActive() ? `<button class="op-chip" data-action="${loginActive() ? 'switch-operator' : 'open-settings'}" title="${loginActive() ? 'Trocar operador' : 'Ajustes'}">${icon('user')}<span>${esc(op || 'Entrar')}</span>${CLOUD ? `<i class="sync-dot" data-s="${Cloud.status()}" title="${syncLabel()}"></i>` : ''}</button>` : ''}
         <button class="icon-btn" data-action="toggle-theme" aria-label="Alternar tema">${icon(dark ? 'sun' : 'moon')}</button>
         <button class="icon-btn" data-action="open-settings" aria-label="Ajustes">${icon('gear')}</button>
       </div>
@@ -911,7 +917,7 @@
     if (state.comandas[id]) {
       if (h.kind === 'mesa') { toast(`Mesa ${h.number} já está ocupada. Libere-a antes de reabrir.`); return; }
       const n = state.avulsaSeq++;
-      id = 'A' + n; h.number = n;
+      id = avulsaId(n); h.number = n;
     }
     const c = { ...h, id, status: 'open' };
     ['closedAt', 'totals', 'closedBy', 'hid'].forEach(k => delete c[k]);
@@ -1295,6 +1301,7 @@
 
   /* ================================================================ LOGIN */
   function renderLogin() {
+    if (CLOUD) { renderCloudLogin(); return; }
     const L = ui.login;
     const simulate = L.simulate || !loginActive();
     const w = WAITERS.find(x => x.id === L.selected);
@@ -1314,6 +1321,7 @@
         </div>
         ${!w ? `
           <h2 class="login-q">Quem está operando?</h2>
+          ${!WAITERS.length ? `<p class="muted small center">Nenhum garçom cadastrado. Configure o Supabase ou adicione garçons em <code>js/config.js</code>.</p>` : ''}
           <div class="waiters">
             ${WAITERS.map(x => `<button class="waiter" data-action="login-pick" data-id="${x.id}"><span class="avatar">${esc(x.name.slice(0, 1))}</span>${esc(x.name)}</button>`).join('')}
           </div>
@@ -1330,7 +1338,7 @@
               : k === 'ok' ? `<button class="key key-ok" data-action="pin-key" data-k="ok" aria-label="Entrar" ${L.pin.length === 4 ? '' : 'disabled'}>${icon('check')}</button>`
               : `<button class="key" data-action="pin-key" data-k="${k}">${k}</button>`).join('')}
           </div>
-          ${simulate ? `<p class="muted small center">PINs de teste ficam em <code>js/config.js</code> (ex.: ${esc(WAITERS[0].name)} = ${esc(WAITERS[0].pin)})</p>` : ''}
+          ${simulate ? `<p class="muted small center">Os garçons e PINs ficam em <code>js/config.js</code>.</p>` : ''}
         `}
       </div>`;
 
@@ -1342,6 +1350,49 @@
       if (found) { L.selected = found.id; L.pin = ''; L.error = ''; renderLogin(); }
       else toast('Garçom não encontrado');
     });
+  }
+
+  /* Login real (Supabase Auth): e-mail e senha cadastrados no painel do Supabase */
+  function renderCloudLogin() {
+    if (Cloud.user()) { go('#/', true); return; }
+    view.innerHTML = `
+      <div class="login">
+        <div class="login-brand">
+          <div class="logo logo-lg" aria-hidden="true">ML</div>
+          <h1>MARCOS LANCHES</h1>
+          <p>Sistema de Comandas</p>
+        </div>
+        <form id="cloud-login" class="login-form" novalidate>
+          <h2 class="login-q">Entrar na sua conta</h2>
+          <label class="field-label" for="lg-email">E-mail</label>
+          <input id="lg-email" class="input" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+          <label class="field-label mt" for="lg-pass">Senha</label>
+          <input id="lg-pass" class="input" type="password" autocomplete="current-password" required>
+          <p class="pin-err" id="lg-err" role="alert"></p>
+          <button class="btn btn-primary btn-block btn-xl" type="submit" id="lg-btn">Entrar</button>
+          <p class="muted small center mt">As contas da equipe são criadas pelo gerente no painel do Supabase (Authentication → Users).</p>
+        </form>
+      </div>`;
+    const form = $('#cloud-login');
+    const email = $('#lg-email'), pass = $('#lg-pass'), err = $('#lg-err'), btn = $('#lg-btn');
+    try { email.value = localStorage.getItem('marcosLanches.lastEmail') || ''; } catch (e) { /* ignora */ }
+    (email.value ? pass : email).focus();
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!email.value.trim() || !pass.value) { err.textContent = 'Preencha e-mail e senha'; return; }
+      btn.disabled = true; btn.textContent = 'Entrando…'; err.textContent = '';
+      const { error } = await Cloud.signIn(email.value, pass.value);
+      if (error) {
+        btn.disabled = false; btn.textContent = 'Entrar'; err.textContent = error;
+        pass.value = ''; pass.focus(); vibrate(60);
+        return;
+      }
+      try { localStorage.setItem('marcosLanches.lastEmail', email.value.trim()); } catch (e2) { /* ignora */ }
+      // onAuth (abaixo) leva para as mesas
+    });
+  }
+  function syncLabel() {
+    return { online: 'Sincronizado', syncing: 'Sincronizando…', error: 'Sem conexão — salvando no aparelho', offline: 'Desconectado' }[Cloud.status()] || '';
   }
 
   function pinKey(k) {
@@ -1376,7 +1427,13 @@
     openSheet({
       title: 'Ajustes',
       body: `
-        ${!loginActive() ? `
+        ${CLOUD ? `
+        <div class="opt"><div class="opt-title">Conta</div>
+          <div class="set-row"><span><b>${esc(operatorName() || '—')}</b><br><small class="muted">${esc((Cloud.user() || {}).email || '')}</small></span>
+            <button class="btn btn-soft btn-sm" data-sheet="switch-op">Sair</button></div>
+          <button class="btn btn-soft btn-block" data-sheet="my-name">${icon('edit')} Alterar meu nome</button>
+          <p class="muted small mt">Sincronização: <b id="sync-label">${syncLabel()}</b>. Comandas, histórico e nomes das mesas ficam iguais em todos os aparelhos.</p>
+        </div>` : !loginActive() ? `
         <div class="opt">
           <label class="opt-title" for="set-waiter">Nome do garçom neste aparelho</label>
           <input id="set-waiter" class="input" maxlength="20" placeholder="Opcional — aparece nas comandas" value="${esc(s.waiterName)}">
@@ -1412,16 +1469,16 @@
             ${[['light', 'Claro'], ['dark', 'Escuro'], ['auto', 'Automático']].map(([v, t]) => `<button class="${s.theme === v ? 'is-on' : ''}" data-sheet="theme" data-val="${v}">${t}</button>`).join('')}
           </div>
         </div>
-        <div class="opt">
+        ${CLOUD ? '' : `<div class="opt">
           <div class="opt-title">Tela de login</div>
           <p class="muted small">Está <b>${LOGIN_ENABLED ? 'ATIVADA' : 'DESATIVADA'}</b> no código (<code>LOGIN_ENABLED</code> em <code>js/config.js</code>).</p>
           <button class="btn btn-soft btn-block" data-sheet="sim-login">${icon('lock')} Simular tela de login</button>
           ${!LOGIN_ENABLED ? `<div class="set-row mt"><span>Exigir login neste aparelho (teste)</span>
             <label class="switch"><input type="checkbox" id="set-login" ${s.loginRequired ? 'checked' : ''}><span></span></label></div>` : ''}
-        </div>
+        </div>`}
         <div class="opt">
           <div class="opt-title">Dados</div>
-          <p class="muted small">Tudo é salvo automaticamente neste aparelho.</p>
+          <p class="muted small">${CLOUD ? 'Tudo é salvo automaticamente na nuvem e neste aparelho.' : 'Tudo é salvo automaticamente neste aparelho.'}</p>
           <button class="btn btn-danger-soft btn-block" data-sheet="wipe">${icon('trash')} Apagar comandas e histórico</button>
         </div>`,
       onMount(root) {
@@ -1468,7 +1525,8 @@
           closeSheet(); go('#/login');
         }
         if (a === 'switch-op') { closeSheet(); switchOperator(); }
-        if (a === 'wipe') confirmSheet('Apagar tudo?', 'Todas as comandas abertas e o histórico do turno serão apagados deste aparelho. Não dá para desfazer.', 'Apagar tudo', () => {
+        if (a === 'my-name') { closeSheet(true); openMyNameSheet(); }
+        if (a === 'wipe') confirmSheet('Apagar tudo?', CLOUD ? 'Todas as comandas abertas e o histórico do turno serão apagados em TODOS os aparelhos. Não dá para desfazer.' : 'Todas as comandas abertas e o histórico do turno serão apagados deste aparelho. Não dá para desfazer.', 'Apagar tudo', () => {
           const keep = state.settings;
           state = defaultState(); state.settings = keep;
           save(); go('#/', true); render(); toast('Dados apagados');
@@ -1491,7 +1549,34 @@
     const btn = $('[data-action="toggle-theme"]');
     if (btn) btn.innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
   }
+  function openMyNameSheet() {
+    const u = Cloud.user();
+    if (!u) return;
+    openSheet({
+      title: 'Meu nome',
+      subtitle: 'Aparece nas comandas e nos tickets',
+      body: `<input id="my-name" class="input" maxlength="24" value="${esc(u.name)}">`,
+      footer: `<button class="btn btn-primary btn-block" data-sheet="save">Salvar</button>`,
+      onMount(root) { const i = $('#my-name', root); setTimeout(() => i.focus(), 150); },
+      async onClick(el, root) {
+        if (el.dataset.sheet !== 'save') return;
+        const v = $('#my-name', root).value.trim();
+        if (!v) { toast('Digite um nome'); return; }
+        el.disabled = true;
+        const ok = await Cloud.setName(v);
+        closeSheet(); render();
+        toast(ok ? 'Nome salvo' : 'Não foi possível salvar o nome');
+      },
+    });
+  }
   function switchOperator() {
+    if (CLOUD) {
+      confirmSheet('Sair da conta?', 'Outra pessoa poderá entrar com o e-mail e a senha dela neste aparelho.', 'Sair', async () => {
+        await Cloud.signOut();
+        go('#/login', true);
+      });
+      return;
+    }
     state.session.operatorId = null; save();
     ui.login = { simulate: false, selected: null, pin: '', error: '' };
     go('#/login');
@@ -1530,6 +1615,7 @@
     if (!sheetEl) return;
     const el = sheetEl; sheetEl = null;
     document.body.classList.remove('no-scroll');
+    if (pendingRender) setTimeout(safeRender, 0);
     if (immediate) { el.remove(); return; }
     el.classList.remove('open');
     setTimeout(() => el.remove(), 220);
@@ -1654,8 +1740,71 @@
   setInterval(() => { if (parseRoute().name === 'mesas' && !sheetEl) renderMesas(); }, 30000);
 
   /* ================================================================= BOOT */
+  /* ---------------------------------------------------- nuvem (Supabase) */
+  // Mudança vinda de outro aparelho: redesenha sem atrapalhar quem está digitando
+  let pendingRender = false;
+  function safeRender() {
+    const a = document.activeElement;
+    if (sheetEl || (a && a.matches && a.matches('input, textarea'))) { pendingRender = true; return; }
+    pendingRender = false;
+    const r = parseRoute();
+    if (r.name === 'builder' && state.comandas[r.cid]) rerender(); else render();
+  }
+  document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) safeRender(); }, 60));
+  // Troca o conteúdo mantendo o mesmo objeto (telas abertas guardam a referência)
+  function assignInPlace(target, src) {
+    Object.keys(target).forEach(k => { delete target[k]; });
+    return Object.assign(target, src);
+  }
+  function applyLoja(d) {
+    if (!d) return;
+    if (d.tableNames) state.settings.tableNames = d.tableNames;
+    if (d.tableCount) state.settings.tableCount = d.tableCount;
+    if (d.avulsaSeq) state.avulsaSeq = d.avulsaSeq;
+    if (d.ticketSeq) state.ticketSeq = d.ticketSeq;
+    if (d.shiftStartedAt) state.shiftStartedAt = d.shiftStartedAt;
+  }
+  function persistLocal() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignora */ }
+  }
+  const cloudHooks = {
+    getState: () => state,
+    replaceAll({ comandas, history, loja }) {
+      const next = {};
+      Object.entries(comandas).forEach(([id, c]) => {
+        const cur = state.comandas[id];
+        next[id] = cur && cur !== c ? assignInPlace(cur, c) : c;
+      });
+      state.comandas = next;
+      state.history = history;
+      applyLoja(loja);
+      persistLocal();
+      safeRender();
+    },
+    applyLoja,
+    changed() { persistLocal(); safeRender(); },
+    onAuth(u) {
+      if (u) {
+        const r = parseRoute();
+        if (r.name === 'login') go('#/', true); else render();
+        toast(`Bem-vindo(a), ${u.name}!`);
+      } else {
+        go('#/login', true);
+      }
+    },
+    onStatus(st) {
+      $$('.sync-dot').forEach(d => { d.dataset.s = st; d.title = syncLabel(); });
+      const l = $('#sync-label'); if (l) l.textContent = syncLabel();
+    },
+  };
+
   applyTheme();
-  render();
+  if (CLOUD) {
+    view.innerHTML = '<div class="boot"><div class="logo logo-lg" aria-hidden="true">ML</div><p class="muted">Carregando…</p></div>';
+    Cloud.init(cloudHooks).catch(e => console.warn('Falha ao iniciar a nuvem', e)).then(() => render());
+  } else {
+    render();
+  }
 
   // Funcionamento offline (só no site publicado em https ou localhost; não roda abrindo o arquivo nem dentro de molduras)
   if ('serviceWorker' in navigator && !inFrame && (location.protocol === 'https:' || location.hostname === 'localhost')) {

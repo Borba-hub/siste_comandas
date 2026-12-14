@@ -568,3 +568,14 @@ button.bar-title:active { background: rgba(127, 127, 127, .18); }
   .tk-note { padding-left: 6mm; font-weight: 700; text-transform: uppercase; }
   .tk-end { margin-top: 3mm; text-align: center; font-size: 9pt; border-top: 1px dashed #000; padding-top: 1.5mm; }
 }
+
+/* ===== Nuvem (Supabase): login, carregamento e status de sincronização ===== */
+.boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.login-form { display: flex; flex-direction: column; }
+.login-form .btn { margin-top: 6px; }
+.op-chip { position: relative; }
+.sync-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #9a9a9a; box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+.sync-dot[data-s="online"] { background: #3fb950; }
+.sync-dot[data-s="syncing"] { background: var(--accent, #e0a526); animation: syncpulse 1s ease-in-out infinite; }
+.sync-dot[data-s="error"] { background: #e5534b; }
+@keyframes syncpulse { 50% { opacity: .35; } }

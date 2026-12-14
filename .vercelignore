@@ -2,3 +2,4 @@ README.md
 .gitattributes
 .gitignore
 .claude
+node_modules

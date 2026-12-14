@@ -11,3 +11,13 @@ desktop.ini
 # Node (caso use um servidor local com npm no futuro)
 node_modules/
 npm-debug.log*
+
+# Variáveis de ambiente (nunca subir para o GitHub)
+.env
+.env.*
+!.env.example
+
+# Gerados pelo "npm run build"
+dist/
+js/env.js
+js/vendor/
