@@ -1665,12 +1665,12 @@
           <h1>MARCOS LANCHES</h1>
           <p>Sistema de Comandas</p>
         </div>
-        <form id="cloud-login" class="login-form" novalidate>
+        <form id="cloud-login" class="login-form" novalidate autocomplete="off">
           <h2 class="login-q">Entrar na sua conta</h2>
           <label class="field-label" for="lg-email">Usuário ou e-mail</label>
-          <input id="lg-email" class="input" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+          <input id="lg-email" name="usuario-comanda" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required>
           <label class="field-label mt" for="lg-pass">Senha</label>
-          <input id="lg-pass" class="input" type="password" autocomplete="current-password" required>
+          <input id="lg-pass" name="senha-comanda" class="input" type="password" autocomplete="new-password" required>
           <p class="pin-err" id="lg-err" role="alert"></p>
           <button class="btn btn-primary btn-block btn-xl" type="submit" id="lg-btn">Entrar</button>
           <p class="muted small center mt">Não tem conta? Peça ao gerente para criar o seu acesso.</p>
@@ -1678,8 +1678,14 @@
       </div>`;
     const form = $('#cloud-login');
     const email = $('#lg-email'), pass = $('#lg-pass'), err = $('#lg-err'), btn = $('#lg-btn');
-    try { email.value = localStorage.getItem('marcosLanches.lastEmail') || ''; } catch (e) { /* ignora */ }
-    (email.value ? pass : email).focus();
+    // Tela de entrada sempre limpa: não mostra o usuário nem a senha de quem entrou antes
+    try { localStorage.removeItem('marcosLanches.lastEmail'); } catch (e) { /* ignora */ }
+    email.value = ''; pass.value = '';
+    // alguns navegadores preenchem sozinhos logo depois de abrir: limpa de novo
+    let typed = false;
+    form.addEventListener('keydown', () => { typed = true; });
+    [150, 600].forEach(ms => setTimeout(() => { if (!typed) { email.value = ''; pass.value = ''; } }, ms));
+    email.focus();
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (!email.value.trim() || !pass.value) { err.textContent = 'Preencha usuário e senha'; return; }
@@ -1690,7 +1696,6 @@
         pass.value = ''; pass.focus(); vibrate(60);
         return;
       }
-      try { localStorage.setItem('marcosLanches.lastEmail', email.value.trim()); } catch (e2) { /* ignora */ }
       // onAuth (abaixo) leva para as mesas
     });
   }
