@@ -1152,9 +1152,13 @@
   /* PONTO DE INTEGRAÇÃO COM A IMPRESSORA.
    * Recebe o ticket e devolve true se foi entregue. Para outro tipo de
    * impressora, acrescente um "case" aqui (e um valor novo em PRINT_MODE). */
-  async function deliverTicket(t) {
-    const text = ticketText(t);
-    switch (printMode()) {
+  const deliverTicket = t => deliver({
+    text: ticketText(t), bytes: ticketEscPos(t), html: ticketHtml(t), extra: { ticket: t }, copies: PRINT_COPIES,
+    failMsg: ' Nada foi marcado como enviado.',
+  });
+  // Usado pelos pedidos da cozinha e pelos relatórios
+  async function deliver({ text, bytes, html, extra, copies: nCopies, failMsg = '' }, mode = printMode()) {
+    switch (mode) {
       case 'none':
         return true;
       case 'webhook':
@@ -1162,19 +1166,19 @@
           const r = await fetch(PRINT_WEBHOOK_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ticket: t, text, escposBase64: toBase64(ticketEscPos(t)), copies: PRINT_COPIES, paperMm: paperMm() }),
+            body: JSON.stringify({ ...extra, text, escposBase64: toBase64(bytes), copies: nCopies, paperMm: paperMm() }),
           });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return true;
         } catch (e) {
-          toast('Impressora não respondeu (' + e.message + '). Nada foi marcado como enviado.');
+          toast('Impressora não respondeu (' + e.message + ').' + failMsg);
           return false;
         }
       case 'rawbt': {
         /* Android + app RawBT (Play Store), que fala com a impressora Bluetooth.
          * Se o RawBT não estiver instalado, o Android abre a página dele na loja. */
-        const one = ticketEscPos(t);
-        const copies = Math.max(1, PRINT_COPIES);
+        const one = bytes;
+        const copies = Math.max(1, nCopies);
         const all = new Uint8Array(one.length * copies);
         for (let i = 0; i < copies; i++) all.set(one, i * one.length);
         const data = toBase64(all);
@@ -1193,7 +1197,7 @@
       }
       default: { // 'browser'
         const root = $('#print-root');
-        root.innerHTML = ticketHtml(t);
+        root.innerHTML = html;
         await new Promise(r => setTimeout(r, 50));
         try { window.print(); } catch (e) { /* bloqueado */ }
         if (inFrame) toast('Se a janela de impressão não abriu, use o modo RawBT em Ajustes.');
@@ -1284,26 +1288,155 @@
       <div class="sec-row"><h2 class="sec-title">Comandas fechadas</h2></div>
       <section class="hist-list">${list || '<p class="empty">Nenhuma comanda fechada neste turno.</p>'}</section>
       <div class="row-actions center">
-        <button class="btn btn-soft" data-action="copy-report" ${H.length ? '' : 'disabled'}>${icon('copy')} Copiar relatório</button>
-        <button class="btn btn-danger-soft" data-action="end-shift">Encerrar turno</button>
+        <button class="btn btn-soft" data-action="shift-report" ${H.length ? '' : 'disabled'}>${icon('printer')} Relatório</button>
+        <button class="btn btn-danger-soft" data-action="end-shift">Encerrar o dia</button>
       </div>
+      ${loadLastReport() ? `<div class="row-actions center"><button class="btn btn-soft btn-sm" data-action="last-report">${icon('clock')} Relatório do último dia encerrado</button></div>` : ''}
       ${tabbar('historico')}`;
   }
 
-  function shiftReport() {
-    const H = state.history;
-    const total = H.reduce((s, h) => s + h.totals.total, 0);
-    const out = [`BORBA COMANDAS — Relatório do turno`, `${new Date(state.shiftStartedAt).toLocaleDateString('pt-BR')} ${hhmm(state.shiftStartedAt)} → ${hhmm(now())}`, '',
-      `Comandas fechadas: ${H.length}`, `Faturado: ${money(total)}`];
-    PAYMENTS.forEach(p => {
-      const v = H.filter(h => h.payment === p.id).reduce((s, h) => s + h.totals.total, 0);
-      if (v) out.push(`  ${p.name}: ${money(v)}`);
+  /* ----------------------------------------------- relatórios: imprimir / salvar
+   * O relatório é uma lista de linhas simples, usada igual na bobina, no PDF e na cópia:
+   * { h: título } · { s: seção } · { c: texto centralizado } · { l, r, b }: esquerda, direita, negrito */
+  const LAST_REPORT_KEY = 'marcosLanches.lastReport';
+  function loadLastReport() {
+    try { const r = JSON.parse(localStorage.getItem(LAST_REPORT_KEY) || 'null'); return r && Array.isArray(r.lines) ? r : null; }
+    catch (e) { return null; }
+  }
+  function reportLines(R, periodo, comLucro) {
+    const L = [{ h: 'BORBA COMANDAS' }, { c: 'RELATÓRIO DO DIA' }, { c: periodo }, { s: 'RESUMO' }];
+    const kv = (l, r, b) => L.push({ l, r: String(r), b: !!b });
+    kv('Comandas fechadas', R.n); kv('Itens vendidos', R.itens);
+    kv('Vendas em produtos', money(R.sub));
+    if (R.disc) kv('Descontos', money(-R.disc));
+    if (comLucro) { kv('Vendas líquidas', money(R.liquido)); kv('Custo dos produtos', money(-R.custo)); kv(`Lucro estimado (${pct(R.lucro, R.liquido)})`, money(R.lucro), true); }
+    if (R.fee) kv('Taxa de serviço', money(R.fee));
+    kv('Ticket médio', money(R.n ? Math.round(R.total / R.n) : 0));
+    kv('FATURAMENTO', money(R.total), true);
+    L.push({ s: 'PAGAMENTOS' });
+    Object.entries(R.pay).forEach(([k, p]) => kv(`${PAY_NAME(k)} (${p.n})`, money(p.v)));
+    L.push({ s: 'GARÇONS' });
+    Object.values(R.garcons).sort((a, b) => b.total - a.total).forEach(g => {
+      kv(g.name, money(g.total), true);
+      L.push({ l: `  ${g.n} ${g.n === 1 ? 'comanda' : 'comandas'}, ${g.itens} ${g.itens === 1 ? 'item' : 'itens'}` });
+      if (g.fee) kv('  Taxa de serviço', money(g.fee));
     });
-    const qty = {};
-    H.forEach(h => h.items.forEach(l => { qty[l.name] = (qty[l.name] || 0) + l.qty; }));
-    out.push('', 'Itens vendidos:');
-    Object.entries(qty).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => out.push(`  ${v}x ${k}`));
-    return out.join('\n');
+    L.push({ s: 'PRODUTOS' });
+    Object.values(R.produtos).sort((a, b) => b.receita - a.receita).forEach(p => kv(`${p.qty}x ${p.name}`, money(p.receita)));
+    if (comLucro && R.semCusto.size) L.push({ l: `Atenção: ${R.semCusto.size} produto(s) sem custo cadastrado; o lucro real é menor.` });
+    return L;
+  }
+  // Só os caracteres que a fonte do PDF e a cópia aceitam (mantém acentos)
+  const latin = s => String(s == null ? '' : s).replace(/[\u2212\u2013\u2014]/g, '-').replace(/\u00a0/g, ' ').replace(/[^\x20-\x7e\u00a1-\u00ff]/g, '');
+  const termica = s => ascii(latin(s)); // sem acentos, mas mantém o sinal de menos dos valores
+  // Linhas em colunas fixas (W caracteres). "fmt" = termica (bobina) ou latin (PDF, cópia)
+  function monoLines(lines, W, fmt) {
+    const out = [];
+    const center = x => ' '.repeat(Math.max(0, Math.floor((W - x.length) / 2))) + x;
+    lines.forEach(x => {
+      if (x.h) { out.push({ t: center(fmt(x.h)), b: true, h: true }); return; }
+      if (x.c) { out.push({ t: center(fmt(x.c)) }); return; }
+      if (x.s) { out.push({ t: '-'.repeat(W), hr: true }, { t: fmt(x.s), b: true }); return; }
+      const r = x.r ? fmt(x.r) : '';
+      const lim = W - (r ? r.length + 1 : 0);
+      let l = fmt(x.l);
+      while (l.length > lim) { // nome comprido: continua na linha de baixo
+        let cut = l.lastIndexOf(' ', lim); if (cut <= 3) cut = lim;
+        out.push({ t: l.slice(0, cut), b: x.b }); l = '   ' + l.slice(cut).trim();
+      }
+      out.push({ t: r ? l.padEnd(W - r.length) + r : l, b: x.b });
+    });
+    return out;
+  }
+  const reportText = lines => monoLines(lines, 40, latin).map(x => x.t).join('\n');
+  function reportEscPos(lines) {
+    const b = [0x1b, 0x40];
+    const txt = x => { for (const ch of ascii(x)) b.push(ch.charCodeAt(0)); b.push(0x0a); };
+    monoLines(lines, ticketCols(), termica).forEach(x => {
+      b.push(0x1b, 0x45, x.b ? 1 : 0);
+      if (x.h) { b.push(0x1b, 0x61, 1, 0x1d, 0x21, 0x11); txt(x.t.trim()); b.push(0x1d, 0x21, 0, 0x1b, 0x61, 0); } else txt(x.t);
+    });
+    b.push(0x1b, 0x45, 0, 0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0x00);
+    return Uint8Array.from(b);
+  }
+  const reportHtml = lines => `<div class="ticket tk-report" style="--paper:${paperMm()}mm">${lines.map(x =>
+    x.h ? `<div class="tk-head"><strong>${esc(x.h)}</strong></div>`
+      : x.c ? `<div class="tk-c">${esc(x.c)}</div>`
+        : x.s ? `<div class="tk-sec">${esc(x.s)}</div>`
+          : `<div class="tk-kv ${x.b ? 'tk-b' : ''}"><span>${esc(x.l)}</span>${x.r ? `<span>${esc(x.r)}</span>` : ''}</div>`).join('')}</div>`;
+
+  // PDF A4 montado aqui mesmo (texto simples), para funcionar sem internet e sem biblioteca
+  function reportPdf(lines) {
+    const W = 80, rows = monoLines(lines, W, latin), PER = 52, pages = [];
+    for (let i = 0; i < rows.length; i += PER) pages.push(rows.slice(i, i + PER));
+    const pdfStr = s => '(' + s.replace(/[\\()]/g, m => '\\' + m) + ')';
+    const objs = [];
+    const kids = pages.map((_, i) => (5 + i * 2) + ' 0 R').join(' ');
+    objs.push('<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
+    pages.forEach((pg, i) => {
+      let s = '', y = 785;
+      pg.forEach(x => {
+        if (x.hr) s += `0.88 0.65 0.15 RG 57 ${y + 3} m 537 ${y + 3} l S\n`;
+        else if (x.h) { const t = x.t.trim(); s += `0.48 0.12 0.12 rg BT /F2 18 Tf ${(595 - t.length * 10.8) / 2} ${y} Td ${pdfStr(t)} Tj ET 0 g\n`; }
+        else s += `BT /${x.b ? 'F2' : 'F1'} 10 Tf 57 ${y} Td ${pdfStr(x.t)} Tj ET\n`;
+        y -= 14;
+      });
+      if (pages.length > 1) s += `BT /F1 8 Tf 500 30 Td ${pdfStr(`${i + 1}/${pages.length}`)} Tj ET\n`;
+      objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`,
+        `<< /Length ${s.length} >>\nstream\n${s}endstream`);
+    });
+    let pdf = '%PDF-1.4\n'; const pos = [];
+    objs.forEach((o, i) => { pos.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${pos.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return Uint8Array.from(pdf, ch => ch.charCodeAt(0)); // tudo já está em latin-1: 1 caractere = 1 byte
+  }
+  function savePdf(rep) {
+    const url = URL.createObjectURL(new Blob([reportPdf(rep.lines)], { type: 'application/pdf' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `relatorio-${rep.file}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('Baixando o relatório em PDF');
+  }
+  function openReport(rep, title = 'Relatório do dia', subtitle = '') {
+    openSheet({
+      title, subtitle,
+      body: `<div class="rep-actions">
+          <button class="btn btn-primary btn-block btn-xl" data-sheet="print">${icon('printer')} Imprimir</button>
+          <button class="btn btn-soft btn-block btn-xl" data-sheet="pdf">${icon('receipt')} Salvar em PDF</button>
+          <button class="btn btn-soft btn-block" data-sheet="copy">${icon('copy')} Copiar texto</button>
+        </div>
+        <pre class="rep-prev">${esc(reportText(rep.lines))}</pre>`,
+      footer: '<button class="btn btn-soft btn-block" data-close>Fechar</button>',
+      async onClick(b) {
+        const a = b.dataset.sheet;
+        if (a === 'copy') copyText(reportText(rep.lines), 'Relatório copiado');
+        if (a === 'pdf') savePdf(rep);
+        if (a === 'print') {
+          b.disabled = true;
+          const mode = printMode() === 'none' ? 'browser' : printMode();
+          await deliver({ text: monoLines(rep.lines, ticketCols(), termica).map(x => x.t).join('\n') + '\n\n\n', bytes: reportEscPos(rep.lines),
+            html: reportHtml(rep.lines), extra: { report: true }, copies: 1 }, mode);
+          b.disabled = false;
+        }
+      },
+    });
+  }
+  const dmy = ts => new Date(ts).toLocaleDateString('pt-BR');
+  function shiftReport() {
+    const ini = state.shiftStartedAt, fim = now();
+    const periodo = `${dmy(ini)} ${hhmm(ini)} até ${dmy(ini) === dmy(fim) ? '' : dmy(fim) + ' '}${hhmm(fim)}`;
+    return { file: ymd(new Date(ini)), lines: reportLines(analisar(state.history, {}), periodo, false) };
+  }
+  function endShift() {
+    const rep = state.history.length ? shiftReport() : null;
+    if (rep) { try { localStorage.setItem(LAST_REPORT_KEY, JSON.stringify(rep)); } catch (e) { /* cheio */ } }
+    state.history = []; state.shiftStartedAt = now(); save(); render();
+    toast('Dia encerrado');
+    if (rep) openReport(rep, 'Dia encerrado', 'Imprima ou salve o relatório');
   }
 
   /* ============================================================== GERENTE
@@ -1518,7 +1651,7 @@
           <label class="g-day"><input type="date" id="g-day" value="${ger.day}" max="${ymd(new Date())}"><span>${hoje ? 'Hoje' : dia.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span></label>
           <button class="icon-btn g-next" data-g="day" data-d="1" aria-label="Próximo dia" ${hoje ? 'disabled' : ''}>${icon('back')}</button>
           <button class="icon-btn" data-g="reload" aria-label="Atualizar">${icon('swap')}</button>
-          <button class="icon-btn" data-g="copy" aria-label="Copiar relatório">${icon('copy')}</button>
+          <button class="icon-btn" data-g="report" aria-label="Imprimir ou salvar relatório" ${ger.loading ? 'disabled' : ''}>${icon('printer')}</button>
         </div>
         <button class="g-menu-btn" data-g="menu" aria-haspopup="dialog" aria-label="Abrir menu do gerente">${icon('menu')}<b>${(GER_TABS.find(t => t[0] === ger.tab) || GER_TABS[0])[1]}</b><small>Menu</small></button>
       </div>
@@ -1572,7 +1705,7 @@
       if (nd > new Date()) return;
       ger.day = ymd(nd); loadGerente(true);
     }
-    if (a === 'copy') copyText(gerenteReport(), 'Relatório do dia copiado');
+    if (a === 'report') openReport(gerenteReport());
     if (a === 'senha') {
       openSheet({
         title: 'Nova senha', subtitle: el.dataset.nome,
@@ -1600,21 +1733,8 @@
   }
 
   function gerenteReport() {
-    const R = analisar(ger.vendas || [], ger.custos || {});
     const [y, m, d] = ger.day.split('-').map(Number);
-    const out = ['BORBA COMANDAS — Relatório do dia ' + new Date(y, m - 1, d).toLocaleDateString('pt-BR'), '',
-      `Comandas fechadas: ${R.n}   Itens: ${R.itens}`,
-      `Vendas em produtos: ${money(R.sub)}`, `Descontos: ${money(-R.disc)}`, `Vendas líquidas: ${money(R.liquido)}`,
-      `Custo dos produtos: ${money(-R.custo)}`, `LUCRO ESTIMADO: ${money(R.lucro)} (${pct(R.lucro, R.liquido)})`,
-      `Taxa de serviço: ${money(R.fee)}`, `FATURAMENTO (total recebido): ${money(R.total)}`,
-      `Ticket médio: ${money(R.n ? Math.round(R.total / R.n) : 0)}`, '', 'Pagamentos:'];
-    Object.entries(R.pay).forEach(([k, p]) => out.push(`  ${PAY_NAME(k)}: ${money(p.v)} (${p.n})`));
-    out.push('', 'Garçons:');
-    Object.values(R.garcons).sort((a, b) => b.total - a.total).forEach(g => out.push(`  ${g.name}: ${money(g.total)} · ${g.n} comandas · ${g.itens} itens · taxa ${money(g.fee)}`));
-    out.push('', 'Produtos:');
-    Object.values(R.produtos).sort((a, b) => b.receita - a.receita).forEach(p => out.push(`  ${p.qty}x ${p.name}: ${money(p.receita)}`));
-    if (R.semCusto.size) out.push('', `Atenção: ${R.semCusto.size} produto(s) sem custo cadastrado.`);
-    return out.join('\n');
+    return { file: ger.day, lines: reportLines(analisar(ger.vendas || [], ger.custos || {}), new Date(y, m - 1, d).toLocaleDateString('pt-BR'), true) };
   }
 
   /* ================================================================ LOGIN */
@@ -2073,10 +2193,9 @@
 
       // histórico
       case 'reopen': reopenFromHistory(el.dataset.hid); break;
-      case 'copy-report': copyText(shiftReport(), 'Relatório copiado'); break;
-      case 'end-shift': confirmSheet('Encerrar turno?', CLOUD ? `A lista de ${state.history.length} comanda(s) fechada(s) será zerada em todos os aparelhos e um novo turno começa agora. As vendas continuam guardadas nos relatórios do gerente. Comandas abertas continuam abertas.` : `O histórico de ${state.history.length} comanda(s) fechada(s) será zerado e um novo turno começa agora. Copie o relatório antes, se precisar. Comandas abertas continuam abertas.`, 'Encerrar turno', () => {
-        state.history = []; state.shiftStartedAt = now(); save(); render(); toast('Novo turno iniciado');
-      }); break;
+      case 'shift-report': openReport(shiftReport()); break;
+      case 'last-report': { const r = loadLastReport(); if (r) openReport(r, 'Último dia encerrado'); break; }
+      case 'end-shift': confirmSheet('Encerrar o dia?', CLOUD ? `A lista de ${state.history.length} comanda(s) fechada(s) será zerada em todos os aparelhos e um novo turno começa agora. As vendas continuam guardadas nos relatórios do gerente. Comandas abertas continuam abertas. Em seguida você pode imprimir ou salvar o relatório.` : `O histórico de ${state.history.length} comanda(s) fechada(s) será zerado e um novo turno começa agora. Em seguida você pode imprimir ou salvar o relatório. Comandas abertas continuam abertas.`, 'Encerrar o dia', endShift); break;
 
       // login
       case 'login-pick': ui.login.selected = el.dataset.id; ui.login.pin = ''; ui.login.error = ''; renderLogin(); break;

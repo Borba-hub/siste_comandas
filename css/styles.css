@@ -551,7 +551,7 @@ button.bar-title:active { background: rgba(127, 127, 127, .18); }
 #print-root { display: none; }
 @media print {
   @page { margin: 0; size: auto; }
-  body { background: #fff !important; }
+  html, body { background: #fff !important; }
   body > *:not(#print-root) { display: none !important; }
   #print-root { display: block !important; }
   .ticket {
@@ -567,6 +567,11 @@ button.bar-title:active { background: rgba(127, 127, 127, .18); }
   .tk-item { font-size: 14pt; font-weight: 900; margin-top: 2mm; }
   .tk-sub { padding-left: 6mm; font-weight: 700; }
   .tk-note { padding-left: 6mm; font-weight: 700; text-transform: uppercase; }
+  .tk-report { font-size: 10pt; }
+  .tk-c { text-align: center; }
+  .tk-kv { display: flex; justify-content: space-between; gap: 2mm; break-inside: avoid; }
+  .tk-kv span:last-child:not(:first-child) { white-space: nowrap; }
+  .tk-b { font-weight: 900; }
   .tk-end { margin-top: 3mm; text-align: center; font-size: 9pt; border-top: 1px dashed #000; padding-top: 1.5mm; }
 }
 
@@ -580,6 +585,9 @@ button.bar-title:active { background: rgba(127, 127, 127, .18); }
 .sync-dot[data-s="syncing"] { background: var(--accent, #e0a526); animation: syncpulse 1s ease-in-out infinite; }
 .sync-dot[data-s="error"] { background: #e5534b; }
 @keyframes syncpulse { 50% { opacity: .35; } }
+
+.rep-actions { display: grid; gap: 8px; }
+.rep-prev { margin: 14px 0 0; padding: 12px; border-radius: 12px; background: var(--surface-2); font: 12px/1.45 ui-monospace, Consolas, monospace; overflow-x: auto; }
 
 /* ===== Área do gerente ===== */
 .g-head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: 8px; }

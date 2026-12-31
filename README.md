@@ -28,11 +28,11 @@ Com elas configuradas:
 - Tema, impressora e largura da bobina continuam sendo **por aparelho**.
 
 **Área do gerente:** contas com papel `gerente` (tabela `perfis`) veem a aba **Gerente**, com um menu ☰ para:
-- **Relatórios do dia** (escolha a data): faturamento, descontos, taxa de serviço, custo, lucro estimado e margem, ticket médio, pagamentos, vendas por hora; vendas por **garçom**, por **produto/categoria** e todas as **comandas** detalhadas. Botão para copiar o relatório.
+- **Relatórios do dia** (escolha a data): faturamento, descontos, taxa de serviço, custo, lucro estimado e margem, ticket médio, pagamentos, vendas por hora; vendas por **garçom**, por **produto/categoria** e todas as **comandas** detalhadas. Botão para imprimir, salvar em PDF ou copiar o relatório.
 - **Equipe:** criar conta de garçom (nome, usuário e senha), trocar senha e remover. O garçom entra só com o usuário (ex.: `joao`), que vira `joao@marcoslanches.app`. A criação passa pela Edge Function `equipe` (`supabase/functions/equipe`), que confere no servidor se quem pediu é gerente.
 - **Custos:** custo de cada produto e acréscimo, usado no cálculo do lucro.
 
-As vendas fechadas ficam guardadas para sempre na tabela `historico`; "Encerrar turno" só limpa a lista da tela dos garçons. Para tornar alguém gerente: no Supabase, **Table Editor → perfis**, mude `papel` para `gerente`.
+As vendas fechadas ficam guardadas para sempre na tabela `historico`; "Encerrar o dia" (tela Turno) oferece imprimir ou salvar o relatório em PDF e só limpa a lista da tela dos garçons. Para tornar alguém gerente: no Supabase, **Table Editor → perfis**, mude `papel` para `gerente`.
 
 **Segurança recomendada:** em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up**. Assim só quem você cadastrar consegue entrar. As tabelas só podem ser lidas por usuários logados (RLS).
 
@@ -124,4 +124,4 @@ Para outro tipo de impressora, a integração inteira passa pela função `deliv
    - Escolha a forma de pagamento; em dinheiro, o troco é calculado.
    - Também dá para trocar de mesa, copiar o resumo ou marcar "Pediu a conta".
    - Para fechar, toque em "Fechar comanda". Dá para desfazer pelo aviso logo depois.
-4. **Turno:** mostra faturamento, ticket médio, totais por forma de pagamento e as comandas fechadas (cada uma pode ser reaberta). Também copia o relatório do turno e tem "Encerrar turno".
+4. **Turno:** mostra faturamento, ticket médio, totais por forma de pagamento e as comandas fechadas (cada uma pode ser reaberta). O botão "Relatório" imprime, salva em PDF ou copia. "Encerrar o dia" zera a lista e já oferece imprimir ou salvar; o relatório do último dia encerrado fica guardado no aparelho.
