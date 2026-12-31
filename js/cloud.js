@@ -1,5 +1,5 @@
 /* =====================================================================
- * BORBA LANCHES — Nuvem (Supabase)
+ * BORBA COMANDAS — Nuvem (Supabase)
  * Login de verdade (Supabase Auth, e-mail + senha) e sincronização das
  * comandas, histórico e dados da loja entre todos os aparelhos, em tempo real.
  *
@@ -19,8 +19,11 @@ window.Cloud = (function () {
   const enabled = !!(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY && lib && lib.createClient);
   if (!enabled) return { enabled: false };
 
+  // O login vale só enquanto o app está aberto (sessionStorage): fechou e abriu, pede a senha de novo.
+  // Apaga também o login que versões antigas deixavam guardado no aparelho.
+  try { localStorage.removeItem('marcosLanches.auth'); } catch (e) { /* ignora */ }
   const sb = lib.createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'marcosLanches.auth' },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'marcosLanches.auth', storage: window.sessionStorage },
   });
 
   const DOMINIO_GARCOM = 'marcoslanches.app'; // igual ao da função "equipe"
@@ -35,10 +38,11 @@ window.Cloud = (function () {
   // Fica salvo no aparelho: assim, alterações feitas sem internet não se perdem ao recarregar
   const SYNC_KEY = 'marcosLanches.sync.v1';
   const synced = { comandas: new Map(), historico: new Map(), loja: null, base: false };
-  function loadSynced(uid) {
+  // Vale para qualquer usuário: os dados são da loja, e o que ficou pendente deve subir mesmo se outra pessoa entrar
+  function loadSynced() {
     try {
       const o = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
-      if (o && o.uid === uid) {
+      if (o && o.c && o.h) {
         synced.comandas = new Map(o.c); synced.historico = new Map(o.h); synced.loja = o.l; synced.base = true;
         return;
       }
@@ -50,7 +54,7 @@ window.Cloud = (function () {
     clearTimeout(saveSyncedTimer);
     saveSyncedTimer = setTimeout(() => {
       if (!user || !synced.base) return;
-      try { localStorage.setItem(SYNC_KEY, JSON.stringify({ uid: user.id, c: [...synced.comandas], h: [...synced.historico], l: synced.loja })); } catch (e) { /* cheio */ }
+      try { localStorage.setItem(SYNC_KEY, JSON.stringify({ c: [...synced.comandas], h: [...synced.historico], l: synced.loja })); } catch (e) { /* cheio */ }
     }, 300);
   }
   function clearSynced() {
@@ -105,7 +109,7 @@ window.Cloud = (function () {
       // O banco manda. Só o que foi mexido NESTE aparelho e ainda não subiu
       // (sem internet, por ex.) é mantido e enviado logo em seguida.
       const s = app.getState();
-      const keep = synced.base; // sem base (aparelho novo / outro usuário) → só o banco
+      const keep = synced.base; // sem base (aparelho novo / depois de Sair) → só o banco
       const remC = new Map(com.data.map(r => [r.id, r.dados]));
       const remH = new Map(his.data.map(r => [r.id, r.dados]));
       const comandas = {};
@@ -285,7 +289,7 @@ window.Cloud = (function () {
   async function init(hooks) {
     app = hooks;
     const { data } = await sb.auth.getSession();
-    if (data.session) { user = await loadProfile(data.session.user); loadSynced(user.id); startSync(); }
+    if (data.session) { user = await loadProfile(data.session.user); loadSynced(); startSync(); }
     sb.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session) {
         if (user) { user = null; ready = false; unsubscribe(); clearSynced(); setStatus('offline'); app.onAuth(null); }
@@ -293,7 +297,7 @@ window.Cloud = (function () {
       }
       if (event === 'SIGNED_IN' && (!user || user.id !== session.user.id)) {
         // fora do callback para não travar o cliente de auth
-        setTimeout(async () => { user = await loadProfile(session.user); loadSynced(user.id); app.onAuth(user); startSync(); }, 0);
+        setTimeout(async () => { user = await loadProfile(session.user); loadSynced(); app.onAuth(user); startSync(); }, 0);
       }
     });
     window.addEventListener('online', () => schedulePush(0));

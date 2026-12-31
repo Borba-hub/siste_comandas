@@ -1,5 +1,5 @@
 /* =====================================================================
- * BORBA LANCHES — CARDÁPIO
+ * BORBA COMANDAS — CARDÁPIO
  * Preços em centavos (800 = R$ 8,00) para evitar erros de arredondamento.
  * ===================================================================== */
 

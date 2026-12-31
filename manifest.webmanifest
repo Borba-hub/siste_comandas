@@ -1,7 +1,7 @@
 {
-  "name": "BORBA LANCHES — Comandas",
+  "name": "Borba Comandas",
   "short_name": "Borba",
-  "description": "Sistema de comandas para garçons da Borba Lanches.",
+  "description": "Sistema de comandas para garçons do Borba Comandas.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",

@@ -1,5 +1,5 @@
 /* =====================================================================
- * BORBA LANCHES — Service Worker
+ * BORBA COMANDAS — Service Worker
  * Deixa o app abrindo mesmo com Wi-Fi fraco ou sem internet no salão.
  * Estratégia "rede primeiro": sempre tenta a versão mais nova do servidor
  * (Vercel) e, se a rede falhar, usa a cópia guardada no aparelho.

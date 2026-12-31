@@ -1,5 +1,5 @@
 /* =====================================================================
- * BORBA LANCHES — SISTEMA DE COMANDAS
+ * BORBA COMANDAS
  * Vanilla JS. Dados salvos no localStorage do aparelho a cada alteração e,
  * com o Supabase configurado (js/cloud.js), sincronizados entre aparelhos.
  * ===================================================================== */
@@ -340,7 +340,7 @@
     <header class="topbar">
       <div class="brand">
         <div class="logo" aria-hidden="true">${LOGO}</div>
-        <div class="brand-text"><strong>BORBA</strong><small>Lanches</small></div>
+        <div class="brand-text"><strong>BORBA</strong><small>Comandas</small></div>
       </div>
       <div class="topbar-actions">
         ${op || loginActive() ? `<button class="op-chip" data-action="${loginActive() ? 'switch-operator' : 'open-settings'}" title="${loginActive() ? 'Trocar operador' : 'Ajustes'}">${icon('user')}<span>${esc(op || 'Entrar')}</span>${CLOUD ? `<i class="sync-dot" data-s="${Cloud.status()}" title="${syncLabel()}"></i>` : ''}</button>` : ''}
@@ -1024,7 +1024,7 @@
   }
 
   function comandaText(c, t = totals(c)) {
-    const out = [`BORBA LANCHES — ${shortLabel(c)}`, `Aberta ${hhmm(c.createdAt)}${c.waiter ? ' · ' + c.waiter : ''}`, ''];
+    const out = [`BORBA COMANDAS — ${shortLabel(c)}`, `Aberta ${hhmm(c.createdAt)}${c.waiter ? ' · ' + c.waiter : ''}`, ''];
     c.items.forEach(l => {
       out.push(`${l.qty}x ${l.name}${lineDesc(l).length ? ' (' + lineDesc(l).join(', ') + ')' : ''} — ${money(lineTotal(l))}`);
       const nt = lineNotes(l);
@@ -1077,7 +1077,7 @@
     const W = ticketCols();
     const hr = '-'.repeat(W);
     const center = x => ' '.repeat(Math.max(0, Math.floor((W - x.length) / 2))) + x;
-    const out = [center('BORBA LANCHES'), center(`PEDIDO #${t.number}${t.reprint ? ' (REIMPRESSAO)' : ''}`), hr,
+    const out = [center('BORBA COMANDAS'), center(`PEDIDO #${t.number}${t.reprint ? ' (REIMPRESSAO)' : ''}`), hr,
       ...wrap(t.table.toUpperCase(), W),
       ascii(`${new Date(t.at).toLocaleDateString('pt-BR')} ${hhmm(t.at)}${t.waiter ? '  Garcom: ' + t.waiter : ''}`)];
     t.sections.forEach(sec => {
@@ -1107,7 +1107,7 @@
     const hr = () => txt('-'.repeat(W));
 
     cmd(ESC, 0x40);                                  // reinicia a impressora
-    align(1); bold(true); size(0x11); txt('BORBA LANCHES'); size(0);
+    align(1); bold(true); size(0x11); txt('BORBA COMANDAS'); size(0);
     txt(`PEDIDO #${t.number}${t.reprint ? ' (REIMPRESSAO)' : ''}`); bold(false);
     align(0); hr();
     bold(true); size(0x01); wrap(t.table.toUpperCase(), W).forEach(txt); size(0); bold(false);
@@ -1136,7 +1136,7 @@
   function ticketHtml(t) {
     return `
       <div class="ticket" style="--paper:${paperMm()}mm">
-        <div class="tk-head"><strong>BORBA LANCHES</strong><span>PEDIDO #${t.number}${t.reprint ? ' · REIMPRESSÃO' : ''}</span></div>
+        <div class="tk-head"><strong>BORBA COMANDAS</strong><span>PEDIDO #${t.number}${t.reprint ? ' · REIMPRESSÃO' : ''}</span></div>
         <div class="tk-table">${esc(t.table)}</div>
         <div class="tk-meta">${new Date(t.at).toLocaleDateString('pt-BR')} ${hhmm(t.at)}${t.waiter ? ' · Garçom: ' + esc(t.waiter) : ''}</div>
         ${t.sections.map(s => `
@@ -1293,7 +1293,7 @@
   function shiftReport() {
     const H = state.history;
     const total = H.reduce((s, h) => s + h.totals.total, 0);
-    const out = [`BORBA LANCHES — Relatório do turno`, `${new Date(state.shiftStartedAt).toLocaleDateString('pt-BR')} ${hhmm(state.shiftStartedAt)} → ${hhmm(now())}`, '',
+    const out = [`BORBA COMANDAS — Relatório do turno`, `${new Date(state.shiftStartedAt).toLocaleDateString('pt-BR')} ${hhmm(state.shiftStartedAt)} → ${hhmm(now())}`, '',
       `Comandas fechadas: ${H.length}`, `Faturado: ${money(total)}`];
     PAYMENTS.forEach(p => {
       const v = H.filter(h => h.payment === p.id).reduce((s, h) => s + h.totals.total, 0);
@@ -1602,7 +1602,7 @@
   function gerenteReport() {
     const R = analisar(ger.vendas || [], ger.custos || {});
     const [y, m, d] = ger.day.split('-').map(Number);
-    const out = ['BORBA LANCHES — Relatório do dia ' + new Date(y, m - 1, d).toLocaleDateString('pt-BR'), '',
+    const out = ['BORBA COMANDAS — Relatório do dia ' + new Date(y, m - 1, d).toLocaleDateString('pt-BR'), '',
       `Comandas fechadas: ${R.n}   Itens: ${R.itens}`,
       `Vendas em produtos: ${money(R.sub)}`, `Descontos: ${money(-R.disc)}`, `Vendas líquidas: ${money(R.liquido)}`,
       `Custo dos produtos: ${money(-R.custo)}`, `LUCRO ESTIMADO: ${money(R.lucro)} (${pct(R.lucro, R.liquido)})`,
@@ -1634,8 +1634,8 @@
           <button class="btn btn-sm btn-soft" data-action="login-disable">Desligar</button></div>` : ''}
         <div class="login-brand">
           <div class="logo logo-lg" aria-hidden="true">${LOGO}</div>
-          <h1>BORBA LANCHES</h1>
-          <p>Sistema de Comandas</p>
+          <h1>BORBA COMANDAS</h1>
+          <p>Mesas, pedidos e cozinha</p>
         </div>
         ${!w ? `
           <h2 class="login-q">Quem está operando?</h2>
@@ -1677,8 +1677,8 @@
       <div class="login">
         <div class="login-brand">
           <div class="logo logo-lg" aria-hidden="true">${LOGO}</div>
-          <h1>BORBA LANCHES</h1>
-          <p>Sistema de Comandas</p>
+          <h1>BORBA COMANDAS</h1>
+          <p>Mesas, pedidos e cozinha</p>
         </div>
         <form id="cloud-login" class="login-form" novalidate autocomplete="off">
           <h2 class="login-q">Entrar na sua conta</h2>

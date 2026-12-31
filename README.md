@@ -1,4 +1,4 @@
-# BORBA LANCHES — Sistema de Comandas
+# Borba Comandas
 
 App web mobile-first para garçons. HTML, CSS e JavaScript puros, com login e dados na nuvem pelo **Supabase**.
 
@@ -23,7 +23,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
 Com elas configuradas:
-- **Login obrigatório** com e-mail e senha (Supabase Auth). O nome do garçom aparece nas comandas e pode ser trocado em Ajustes → "Alterar meu nome"; a senha, em "Alterar minha senha".
+- **Login obrigatório** com e-mail e senha (Supabase Auth). O nome do garçom aparece nas comandas e pode ser trocado em Ajustes → "Alterar meu nome"; a senha, em "Alterar minha senha". O login vale só enquanto o app está aberto: ao fechar e abrir de novo, pede a senha (precisa de internet para entrar).
 - **Comandas, histórico do turno, nomes das mesas e contadores** ficam no banco e aparecem na hora em todos os celulares (Realtime). Cada aparelho também guarda uma cópia: sem internet o app continua funcionando e envia tudo quando a conexão voltar. A bolinha no botão do garçom mostra o estado: verde = sincronizado, amarela = enviando, vermelha = sem conexão.
 - Tema, impressora e largura da bobina continuam sendo **por aparelho**.
 

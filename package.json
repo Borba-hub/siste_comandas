@@ -1,8 +1,8 @@
 {
-  "name": "borba-lanches-comandas",
+  "name": "borba-comandas",
   "version": "1.0.0",
   "private": true,
-  "description": "Sistema de comandas BORBA LANCHES",
+  "description": "Borba Comandas: sistema de comandas",
   "scripts": {
     "build": "node scripts/build.js",
     "dev": "node scripts/build.js && node scripts/serve.js"
