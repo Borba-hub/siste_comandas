@@ -1,4 +1,4 @@
-# MARCOS LANCHES — Sistema de Comandas
+# BORBA LANCHES — Sistema de Comandas
 
 App web mobile-first para garçons. HTML, CSS e JavaScript puros, com login e dados na nuvem pelo **Supabase**.
 
@@ -23,11 +23,11 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
 Com elas configuradas:
-- **Login obrigatório** com e-mail e senha (Supabase Auth). O nome do garçom aparece nas comandas e pode ser trocado em Ajustes → "Alterar meu nome".
+- **Login obrigatório** com e-mail e senha (Supabase Auth). O nome do garçom aparece nas comandas e pode ser trocado em Ajustes → "Alterar meu nome"; a senha, em "Alterar minha senha".
 - **Comandas, histórico do turno, nomes das mesas e contadores** ficam no banco e aparecem na hora em todos os celulares (Realtime). Cada aparelho também guarda uma cópia: sem internet o app continua funcionando e envia tudo quando a conexão voltar. A bolinha no botão do garçom mostra o estado: verde = sincronizado, amarela = enviando, vermelha = sem conexão.
 - Tema, impressora e largura da bobina continuam sendo **por aparelho**.
 
-**Área do gerente:** contas com papel `gerente` (tabela `perfis`) veem a aba **Gerente**, com:
+**Área do gerente:** contas com papel `gerente` (tabela `perfis`) veem a aba **Gerente**, com um menu ☰ para:
 - **Relatórios do dia** (escolha a data): faturamento, descontos, taxa de serviço, custo, lucro estimado e margem, ticket médio, pagamentos, vendas por hora; vendas por **garçom**, por **produto/categoria** e todas as **comandas** detalhadas. Botão para copiar o relatório.
 - **Equipe:** criar conta de garçom (nome, usuário e senha), trocar senha e remover. O garçom entra só com o usuário (ex.: `joao`), que vira `joao@marcoslanches.app`. A criação passa pela Edge Function `equipe` (`supabase/functions/equipe`), que confere no servidor se quem pediu é gerente.
 - **Custos:** custo de cada produto e acréscimo, usado no cálculo do lucro.

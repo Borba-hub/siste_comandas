@@ -1,5 +1,5 @@
 -- =====================================================================
--- MARCOS LANCHES — banco do sistema de comandas (Supabase)
+-- BORBA LANCHES — banco do sistema de comandas (Supabase)
 -- Roda inteiro num projeto novo: SQL Editor → colar → Run.
 -- =====================================================================
 

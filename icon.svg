@@ -1,5 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="0" fill="#7a1f1f"/>
-  <circle cx="256" cy="256" r="176" fill="#7a1f1f" stroke="#e0a526" stroke-width="28"/>
-  <text x="256" y="300" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="150" text-anchor="middle" fill="#ffffff">ML</text>
+  <rect width="512" height="512" fill="#7a1f1f"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#e0a526" stroke-width="14"/>
+  <!-- "B" em forma de lanche: pão de cima, mostarda e pão de baixo -->
+  <g fill="#ffffff" fill-rule="evenodd">
+    <path d="M200 128H274A58 58 0 0 1 274 244H168V160A32 32 0 0 1 200 128ZM222 168V204H268A18 18 0 0 0 268 168Z"/>
+    <path d="M168 280H284A56 56 0 0 1 284 392H200A32 32 0 0 1 168 360ZM222 318V354H278A18 18 0 0 0 278 318Z"/>
+  </g>
+  <path d="M160 253H346A9 9 0 0 1 346 271H326Q318 271 316 281Q310 301 300 281Q298 271 288 271H160A9 9 0 0 1 160 253Z" fill="#e0a526"/>
 </svg>

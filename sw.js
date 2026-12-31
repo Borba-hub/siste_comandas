@@ -1,11 +1,11 @@
 /* =====================================================================
- * MARCOS LANCHES — Service Worker
+ * BORBA LANCHES — Service Worker
  * Deixa o app abrindo mesmo com Wi-Fi fraco ou sem internet no salão.
  * Estratégia "rede primeiro": sempre tenta a versão mais nova do servidor
  * (Vercel) e, se a rede falhar, usa a cópia guardada no aparelho.
  * Ao publicar mudanças não é preciso mexer aqui.
  * ===================================================================== */
-const CACHE = 'comandas-v2';
+const CACHE = 'comandas-v3';
 const SHELL = [
   '/',
   '/css/styles.css',

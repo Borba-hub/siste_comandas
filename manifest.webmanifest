@@ -1,7 +1,7 @@
 {
-  "name": "MARCOS LANCHES — Comandas",
-  "short_name": "Comandas",
-  "description": "Sistema de comandas para garçons do Marcos Lanches.",
+  "name": "BORBA LANCHES — Comandas",
+  "short_name": "Borba",
+  "description": "Sistema de comandas para garçons da Borba Lanches.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",

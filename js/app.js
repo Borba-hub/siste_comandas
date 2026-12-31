@@ -1,5 +1,5 @@
 /* =====================================================================
- * MARCOS LANCHES — SISTEMA DE COMANDAS
+ * BORBA LANCHES — SISTEMA DE COMANDAS
  * Vanilla JS. Dados salvos no localStorage do aparelho a cada alteração e,
  * com o Supabase configurado (js/cloud.js), sincronizados entre aparelhos.
  * ===================================================================== */
@@ -62,6 +62,7 @@
   }
 
   const ICON = {
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     back: '<path d="M15 18l-6-6 6-6"/>',
     receipt: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -86,6 +87,8 @@
     chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
     printer: '<path d="M6 9V2h12v7"/><rect x="2" y="9" width="20" height="9" rx="2"/><path d="M6 14h12v8H6z"/>',
   };
+  // Marca: "B" em forma de lanche (mesmo desenho do icon.svg)
+  const LOGO = '<svg viewBox="96 96 320 320"><g fill="currentColor" fill-rule="evenodd"><path d="M200 128H274A58 58 0 0 1 274 244H168V160A32 32 0 0 1 200 128ZM222 168V204H268A18 18 0 0 0 268 168Z"/><path d="M168 280H284A56 56 0 0 1 284 392H200A32 32 0 0 1 168 360ZM222 318V354H278A18 18 0 0 0 278 318Z"/></g><path d="M160 253H346A9 9 0 0 1 346 271H326Q318 271 316 281Q310 301 300 281Q298 271 288 271H160A9 9 0 0 1 160 253Z" fill="#e0a526"/></svg>';
   const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
   /* ---------------------------------------------------------------- state */
@@ -336,8 +339,8 @@
     return `
     <header class="topbar">
       <div class="brand">
-        <div class="logo" aria-hidden="true">ML</div>
-        <div class="brand-text"><strong>MARCOS LANCHES</strong><small>Comandas</small></div>
+        <div class="logo" aria-hidden="true">${LOGO}</div>
+        <div class="brand-text"><strong>BORBA</strong><small>Lanches</small></div>
       </div>
       <div class="topbar-actions">
         ${op || loginActive() ? `<button class="op-chip" data-action="${loginActive() ? 'switch-operator' : 'open-settings'}" title="${loginActive() ? 'Trocar operador' : 'Ajustes'}">${icon('user')}<span>${esc(op || 'Entrar')}</span>${CLOUD ? `<i class="sync-dot" data-s="${Cloud.status()}" title="${syncLabel()}"></i>` : ''}</button>` : ''}
@@ -1021,7 +1024,7 @@
   }
 
   function comandaText(c, t = totals(c)) {
-    const out = [`MARCOS LANCHES — ${shortLabel(c)}`, `Aberta ${hhmm(c.createdAt)}${c.waiter ? ' · ' + c.waiter : ''}`, ''];
+    const out = [`BORBA LANCHES — ${shortLabel(c)}`, `Aberta ${hhmm(c.createdAt)}${c.waiter ? ' · ' + c.waiter : ''}`, ''];
     c.items.forEach(l => {
       out.push(`${l.qty}x ${l.name}${lineDesc(l).length ? ' (' + lineDesc(l).join(', ') + ')' : ''} — ${money(lineTotal(l))}`);
       const nt = lineNotes(l);
@@ -1074,7 +1077,7 @@
     const W = ticketCols();
     const hr = '-'.repeat(W);
     const center = x => ' '.repeat(Math.max(0, Math.floor((W - x.length) / 2))) + x;
-    const out = [center('MARCOS LANCHES'), center(`PEDIDO #${t.number}${t.reprint ? ' (REIMPRESSAO)' : ''}`), hr,
+    const out = [center('BORBA LANCHES'), center(`PEDIDO #${t.number}${t.reprint ? ' (REIMPRESSAO)' : ''}`), hr,
       ...wrap(t.table.toUpperCase(), W),
       ascii(`${new Date(t.at).toLocaleDateString('pt-BR')} ${hhmm(t.at)}${t.waiter ? '  Garcom: ' + t.waiter : ''}`)];
     t.sections.forEach(sec => {
@@ -1104,7 +1107,7 @@
     const hr = () => txt('-'.repeat(W));
 
     cmd(ESC, 0x40);                                  // reinicia a impressora
-    align(1); bold(true); size(0x11); txt('MARCOS LANCHES'); size(0);
+    align(1); bold(true); size(0x11); txt('BORBA LANCHES'); size(0);
     txt(`PEDIDO #${t.number}${t.reprint ? ' (REIMPRESSAO)' : ''}`); bold(false);
     align(0); hr();
     bold(true); size(0x01); wrap(t.table.toUpperCase(), W).forEach(txt); size(0); bold(false);
@@ -1133,7 +1136,7 @@
   function ticketHtml(t) {
     return `
       <div class="ticket" style="--paper:${paperMm()}mm">
-        <div class="tk-head"><strong>MARCOS LANCHES</strong><span>PEDIDO #${t.number}${t.reprint ? ' · REIMPRESSÃO' : ''}</span></div>
+        <div class="tk-head"><strong>BORBA LANCHES</strong><span>PEDIDO #${t.number}${t.reprint ? ' · REIMPRESSÃO' : ''}</span></div>
         <div class="tk-table">${esc(t.table)}</div>
         <div class="tk-meta">${new Date(t.at).toLocaleDateString('pt-BR')} ${hhmm(t.at)}${t.waiter ? ' · Garçom: ' + esc(t.waiter) : ''}</div>
         ${t.sections.map(s => `
@@ -1290,7 +1293,7 @@
   function shiftReport() {
     const H = state.history;
     const total = H.reduce((s, h) => s + h.totals.total, 0);
-    const out = [`MARCOS LANCHES — Relatório do turno`, `${new Date(state.shiftStartedAt).toLocaleDateString('pt-BR')} ${hhmm(state.shiftStartedAt)} → ${hhmm(now())}`, '',
+    const out = [`BORBA LANCHES — Relatório do turno`, `${new Date(state.shiftStartedAt).toLocaleDateString('pt-BR')} ${hhmm(state.shiftStartedAt)} → ${hhmm(now())}`, '',
       `Comandas fechadas: ${H.length}`, `Faturado: ${money(total)}`];
     PAYMENTS.forEach(p => {
       const v = H.filter(h => h.payment === p.id).reduce((s, h) => s + h.totals.total, 0);
@@ -1311,7 +1314,14 @@
   const PAY_NAME = id => (PAYMENTS.find(p => p.id === id) || {}).name || 'Não informado';
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const ger = { tab: 'resumo', day: ymd(new Date()), vendas: null, custos: null, equipe: null, loading: false, erro: '', seq: 0 };
-  const GER_TABS = [['resumo', 'Resumo'], ['garcons', 'Garçons'], ['produtos', 'Produtos'], ['comandas', 'Comandas'], ['equipe', 'Equipe'], ['custos', 'Custos']];
+  const GER_TABS = [
+    ['resumo', 'Resumo', 'chart', 'Faturamento e lucro do dia'],
+    ['garcons', 'Garçons', 'user', 'Vendas de cada garçom'],
+    ['produtos', 'Produtos', 'grid', 'O que mais vendeu'],
+    ['comandas', 'Comandas', 'receipt', 'Todas as comandas fechadas'],
+    ['equipe', 'Equipe', 'lock', 'Criar contas e trocar senhas'],
+    ['custos', 'Custos', 'edit', 'Quanto custa cada produto'],
+  ];
   const loginOf = email => String(email || '').endsWith('@' + (Cloud.dominio || '')) ? String(email).split('@')[0] : String(email || '');
   const pct = (a, b) => b ? (Math.round(a / b * 1000) / 10).toString().replace('.', ',') + '%' : '—';
 
@@ -1510,7 +1520,7 @@
           <button class="icon-btn" data-g="reload" aria-label="Atualizar">${icon('swap')}</button>
           <button class="icon-btn" data-g="copy" aria-label="Copiar relatório">${icon('copy')}</button>
         </div>
-        <div class="filters g-tabs">${GER_TABS.map(([k, t]) => `<button class="chip ${ger.tab === k ? 'is-on' : ''}" data-g="tab" data-v="${k}">${t}</button>`).join('')}</div>
+        <button class="g-menu-btn" data-g="menu" aria-haspopup="dialog" aria-label="Abrir menu do gerente">${icon('menu')}<b>${(GER_TABS.find(t => t[0] === ger.tab) || GER_TABS[0])[1]}</b><small>Menu</small></button>
       </div>
       ${ger.erro ? `<p class="g-warn g-pad">Erro ao carregar: ${esc(ger.erro)}</p>` : ''}
       ${ger.loading && ger.vendas ? '<p class="muted small center">Atualizando…</p>' : ''}
@@ -1550,6 +1560,11 @@
   function gerenteAction(el) {
     const a = el.dataset.g;
     if (a === 'tab') { ger.tab = el.dataset.v; renderGerente(); window.scrollTo(0, 0); }
+    if (a === 'menu') openSheet({
+      title: 'Menu do gerente',
+      body: `<nav class="g-menu">${GER_TABS.map(([k, t, ic, d]) => `<button class="${ger.tab === k ? 'is-on' : ''}" data-sheet="${k}" ${ger.tab === k ? 'aria-current="page"' : ''}>${icon(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</nav>`,
+      onClick(b) { ger.tab = b.dataset.sheet; closeSheet(); renderGerente(); window.scrollTo(0, 0); },
+    });
     if (a === 'reload') loadGerente(true);
     if (a === 'day') {
       const [y, m, d] = ger.day.split('-').map(Number);
@@ -1587,7 +1602,7 @@
   function gerenteReport() {
     const R = analisar(ger.vendas || [], ger.custos || {});
     const [y, m, d] = ger.day.split('-').map(Number);
-    const out = ['MARCOS LANCHES — Relatório do dia ' + new Date(y, m - 1, d).toLocaleDateString('pt-BR'), '',
+    const out = ['BORBA LANCHES — Relatório do dia ' + new Date(y, m - 1, d).toLocaleDateString('pt-BR'), '',
       `Comandas fechadas: ${R.n}   Itens: ${R.itens}`,
       `Vendas em produtos: ${money(R.sub)}`, `Descontos: ${money(-R.disc)}`, `Vendas líquidas: ${money(R.liquido)}`,
       `Custo dos produtos: ${money(-R.custo)}`, `LUCRO ESTIMADO: ${money(R.lucro)} (${pct(R.lucro, R.liquido)})`,
@@ -1618,8 +1633,8 @@
         ${!simulate && !LOGIN_ENABLED && state.settings.loginRequired ? `<div class="sim-banner">${icon('lock')} <span>Login de teste ligado neste aparelho (Ajustes).</span>
           <button class="btn btn-sm btn-soft" data-action="login-disable">Desligar</button></div>` : ''}
         <div class="login-brand">
-          <div class="logo logo-lg" aria-hidden="true">ML</div>
-          <h1>MARCOS LANCHES</h1>
+          <div class="logo logo-lg" aria-hidden="true">${LOGO}</div>
+          <h1>BORBA LANCHES</h1>
           <p>Sistema de Comandas</p>
         </div>
         ${!w ? `
@@ -1661,8 +1676,8 @@
     view.innerHTML = `
       <div class="login">
         <div class="login-brand">
-          <div class="logo logo-lg" aria-hidden="true">ML</div>
-          <h1>MARCOS LANCHES</h1>
+          <div class="logo logo-lg" aria-hidden="true">${LOGO}</div>
+          <h1>BORBA LANCHES</h1>
           <p>Sistema de Comandas</p>
         </div>
         <form id="cloud-login" class="login-form" novalidate autocomplete="off">
@@ -1737,9 +1752,10 @@
       body: `
         ${CLOUD ? `
         <div class="opt"><div class="opt-title">Conta</div>
-          <div class="set-row"><span><b>${esc(operatorName() || '—')}</b><br><small class="muted">${esc((Cloud.user() || {}).email || '')}</small></span>
+          <div class="set-row"><span><b>${esc(operatorName() || '—')}</b><br><small class="muted">${esc(loginOf((Cloud.user() || {}).email))}</small></span>
             <button class="btn btn-soft btn-sm" data-sheet="switch-op">Sair</button></div>
           <button class="btn btn-soft btn-block" data-sheet="my-name">${icon('edit')} Alterar meu nome</button>
+          <button class="btn btn-soft btn-block" data-sheet="my-pass">${icon('lock')} Alterar minha senha</button>
           <p class="muted small mt">Sincronização: <b id="sync-label">${syncLabel()}</b>. Comandas, histórico e nomes das mesas ficam iguais em todos os aparelhos.</p>
         </div>` : !loginActive() ? `
         <div class="opt">
@@ -1834,6 +1850,7 @@
         }
         if (a === 'switch-op') { closeSheet(); switchOperator(); }
         if (a === 'my-name') { closeSheet(true); openMyNameSheet(); }
+        if (a === 'my-pass') { closeSheet(true); openMyPassSheet(); }
         if (a === 'wipe') confirmSheet('Apagar tudo?', CLOUD ? 'Todas as comandas abertas serão apagadas em TODOS os aparelhos e um novo turno começa. As vendas já fechadas continuam nos relatórios do gerente. Não dá para desfazer.' : 'Todas as comandas abertas e o histórico do turno serão apagados deste aparelho. Não dá para desfazer.', 'Apagar tudo', () => {
           const keep = state.settings;
           state = defaultState(); state.settings = keep;
@@ -1874,6 +1891,31 @@
         const ok = await Cloud.setName(v);
         closeSheet(); render();
         toast(ok ? 'Nome salvo' : 'Não foi possível salvar o nome');
+      },
+    });
+  }
+  function openMyPassSheet() {
+    openSheet({
+      title: 'Alterar minha senha',
+      body: `<label class="field-label" for="mp-old">Senha atual</label>
+        <input id="mp-old" class="input" type="password" autocomplete="off">
+        <label class="field-label mt" for="mp-new">Nova senha (mínimo 6)</label>
+        <input id="mp-new" class="input" type="password" autocomplete="new-password">
+        <label class="field-label mt" for="mp-rep">Repita a nova senha</label>
+        <input id="mp-rep" class="input" type="password" autocomplete="new-password">
+        <p class="pin-err" id="mp-err" role="alert"></p>`,
+      footer: '<button class="btn btn-primary btn-block" data-sheet="save">Salvar senha</button>',
+      async onClick(el, root) {
+        if (el.dataset.sheet !== 'save') return;
+        const old = $('#mp-old', root).value, nova = $('#mp-new', root).value, err = $('#mp-err', root);
+        if (!old) { err.textContent = 'Digite a senha atual'; return; }
+        if (nova.length < 6) { err.textContent = 'A nova senha precisa de pelo menos 6 caracteres'; return; }
+        if (nova !== $('#mp-rep', root).value) { err.textContent = 'As duas senhas novas não são iguais'; return; }
+        el.disabled = true; err.textContent = '';
+        const r = await Cloud.setPassword(old, nova);
+        el.disabled = false;
+        if (r.erro) { err.textContent = r.erro; return; }
+        closeSheet(); toast('Senha alterada');
       },
     });
   }
@@ -2112,7 +2154,7 @@
 
   applyTheme();
   if (CLOUD) {
-    view.innerHTML = '<div class="boot"><div class="logo logo-lg" aria-hidden="true">ML</div><p class="muted">Carregando…</p></div>';
+    view.innerHTML = `<div class="boot"><div class="logo logo-lg" aria-hidden="true">${LOGO}</div><p class="muted">Carregando…</p></div>`;
     Cloud.init(cloudHooks).catch(e => console.warn('Falha ao iniciar a nuvem', e)).then(() => render());
   } else {
     render();

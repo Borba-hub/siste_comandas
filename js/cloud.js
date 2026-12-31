@@ -1,5 +1,5 @@
 /* =====================================================================
- * MARCOS LANCHES — Nuvem (Supabase)
+ * BORBA LANCHES — Nuvem (Supabase)
  * Login de verdade (Supabase Auth, e-mail + senha) e sincronização das
  * comandas, histórico e dados da loja entre todos os aparelhos, em tempo real.
  *
@@ -327,6 +327,17 @@ window.Cloud = (function () {
     return !error;
   }
 
+  async function setPassword(atual, nova) {
+    if (!user) return { erro: 'Faça login novamente' };
+    // confere a senha atual antes de trocar
+    const { error: e1 } = await signIn(user.email, atual);
+    if (e1) return { erro: /incorretos/.test(e1) ? 'Senha atual incorreta' : e1 };
+    const { error } = await sb.auth.updateUser({ password: nova });
+    if (!error) return {};
+    return { erro: error.code === 'same_password' ? 'A nova senha é igual à atual'
+      : error.code === 'weak_password' ? 'Senha fraca: escolha outra' : 'Não foi possível trocar a senha' };
+  }
+
   /* -------------------------------------------------------------- gerente */
   // Contas de garçom: passa pela função "equipe" no servidor, que confere se é o gerente
   async function equipe(acao, dados) {
@@ -370,7 +381,7 @@ window.Cloud = (function () {
     equipe, listarEquipe, vendas, custos, salvarCusto,
     dominio: DOMINIO_GARCOM,
     client: sb,
-    init, signIn, signOut, setName,
+    init, signIn, signOut, setName, setPassword,
     push: () => schedulePush(),
     user: () => user,
     status: () => status,

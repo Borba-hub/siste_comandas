@@ -1,5 +1,5 @@
 /* =====================================================================
- * MARCOS LANCHES — CARDÁPIO
+ * BORBA LANCHES — CARDÁPIO
  * Preços em centavos (800 = R$ 8,00) para evitar erros de arredondamento.
  * ===================================================================== */
 
@@ -123,6 +123,6 @@ const PRODUCTS = [
   { id: 'e-xcalabresa', cat: 'especiais', name: 'X-Calabresa',    price: 2000, notes: 'lanche', desc: 'Pão de brioche, 120g de carne artesanal, queijo mussarela, calabresa, salada e molho da casa' },
   { id: 'e-nordestino', cat: 'especiais', name: 'Nordestino',     price: 2200, notes: 'lanche', desc: 'Pão de brioche, 120g de carne artesanal, carne de sol desfiada, queijo coalho, cebola roxa, salada e molho da casa' },
   { id: 'e-frangoched', cat: 'especiais', name: 'Frango-Cheddar', price: 2000, notes: 'lanche', desc: 'Pão de brioche, 120g de carne artesanal, frango, mussarela, cheddar, salada e molho da casa' },
-  { id: 'e-marcos',     cat: 'especiais', name: 'Marcos Lanches', price: 2400, notes: 'lanche', desc: 'Pão de brioche, 120g carne artesanal, salsicha, ovo, queijo, bacon, salada e molho da casa' },
+  { id: 'e-marcos',     cat: 'especiais', name: 'Borba Especial', price: 2400, notes: 'lanche', desc: 'Pão de brioche, 120g carne artesanal, salsicha, ovo, queijo, bacon, salada e molho da casa' },
   { id: 'e-duplox',     cat: 'especiais', name: 'Duplo-X',        price: 2999, notes: 'lanche', desc: 'Duas carnes artesanais de 120g cada, ovo, frango, cheddar, salada e molho da casa' },
 ];
